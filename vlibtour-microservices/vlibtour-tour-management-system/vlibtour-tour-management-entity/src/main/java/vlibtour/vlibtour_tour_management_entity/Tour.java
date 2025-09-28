@@ -32,6 +32,11 @@ import java.util.List;
  * 
  * @author Denis Conan
  */
+
+/**
+ * The entity.
+ */
+@Entity
 public class Tour implements Serializable {
 	/**
 	 * the serial version UID.
@@ -39,12 +44,57 @@ public class Tour implements Serializable {
 	private static final long serialVersionUID = 1L;
 	
 	/**
+	 * the identifier of the tour
+	 */
+	private String id;
+	
+	/**
+	 * the name of the tour
+	 */
+	private String name;
+	
+	/**
+	 * the description of the tour
+	 */
+	private String description;
+	
+	/**
+	 * the estimated duration of the tour
+	 */
+	private double duration;
+	
+	/**
+	 * the list of POIs of the tour
+	 */
+	private List<POI> pointsOfInterest = new ArrayList<POI>();
+	
+	/**
+	 * sets the name of the tour.
+	 * 
+	 * @param name
+	 *            the new name.
+	 */
+	public void setName(final String name) {
+		this.name = name;
+	}
+	
+	/**
 	 * gets the name of the tour.
 	 * 
 	 * @return the name of the tour.
 	 */
 	public String getName() {
-		throw new UnsupportedOperationException("Not implemented, yet.");
+		return name;
+	}
+	
+	/**
+	 * sets the list of POIs.
+	 * 
+	 * @param newValue
+	 *            the new list.
+	 */
+	public void setPOIs(final List<POI> newValue) {
+		this.pointsOfInterest = newValue;
 	}
 
 	/**
@@ -52,7 +102,8 @@ public class Tour implements Serializable {
 	 * 
 	 * @return the sequence of POIs as a list.
 	 */
+	@OneToMany(cascade = ALL, mappedBy = "tourist")
 	public List<POI> getPOIs() {
-		throw new UnsupportedOperationException("Not implemented, yet.");
+		return pointsOfInterest;
 	}
 }

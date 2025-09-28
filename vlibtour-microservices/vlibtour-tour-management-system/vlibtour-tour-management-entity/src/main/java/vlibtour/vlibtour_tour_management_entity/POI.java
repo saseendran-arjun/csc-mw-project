@@ -31,6 +31,11 @@ import java.io.Serializable;
  * 
  * @author Denis Conan
  */
+
+/**
+ * The entity.
+ */
+@Entity
 public class POI implements Serializable {
 	/**
 	 * the serial version UID.
@@ -38,11 +43,68 @@ public class POI implements Serializable {
 	private static final long serialVersionUID = 1L;
 	
 	/**
-	 * gets the name of the poi.
+	 * the identifier of the POI
+	 */
+	private String id;
+	
+	/**
+	 * the name of the POI
+	 */
+	private String name;
+	
+	/**
+	 * the description of the POI
+	 */
+	private String description;
+	
+	/**
+	 * the category of the POI
+	 */
+	private POICategory category;
+	
+	public enum POICategory{
+		MUSEUM,
+		MONUMENT,
+		PARK,
+		RELIGIOUS_SITE,
+		SHOPPING,
+		GALLERY;
+	}
+	
+	/**
+	 * the image of the POI
+	 */
+	private String imageURL;
+	
+	/**
+	 * the location of the POI
+	 */
+	private GeoLocation location;
+	
+	/**
+	 * sets the name of the POI.
 	 * 
-	 * @return the name of the poi.
+	 * @param name
+	 *            the new name.
+	 */
+	public void setName(final String name) {
+		this.name = name;
+	}
+	
+	/**
+	 * gets the name of the POI.
+	 * 
+	 * @return the name of the POI.
 	 */
 	public String getName() {
-		throw new UnsupportedOperationException("Not implemented, yet.");
+		return name;
+	}
+	
+	public String getDetails() {
+		return "Any idea?"
+	}
+	
+	public boolean isOpen(LocalDateTime datetime) {
+		return true;
 	}
 }

@@ -138,6 +138,8 @@ Contributor(s):
       <groupId>org.passay</groupId>
       <artifactId>passay</artifactId>
     </dependency>
+    
+    
   </dependencies>
 
   <build>
@@ -145,7 +147,7 @@ Contributor(s):
       <plugin>
 	<groupId>org.codehaus.mojo</groupId>
 	<artifactId>exec-maven-plugin</artifactId>
-	<version>1.4.0</version>
+	<version>3.5.1</version>
 	<executions>
 	  <execution>
 	    <id>map</id>
@@ -154,6 +156,7 @@ Contributor(s):
 	    </goals>
 	    <configuration>
 	      <mainClass>vlibtour.vlibtour_scenario.map_viewer.MapDemo</mainClass>
+	      <classpathScope>runtime</classpathScope>
 	    </configuration>
 	  </execution>
 	  <execution>
