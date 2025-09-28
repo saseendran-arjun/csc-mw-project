@@ -4,6 +4,13 @@
 
 export VLIBTOURDIR=${PWD}
 
+# create directory to save process numbers (in order to kill them at the end)
+if [ -d ~/.vlibtour ]; then
+    rm -f ~/.vlibtour/*
+else
+    mkdir -p ~/.vlibtour
+fi
+
 cd $VLIBTOURDIR/vlibtour-microservices/
 ./run_integration_tests.sh
 result=$?
