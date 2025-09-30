@@ -20,49 +20,55 @@ Contributor(s):
 -->
 
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/maven-v4_0_0.xsd">
-  <modelVersion>4.0.0</modelVersion>
-  <parent>
-    <groupId>eu.telecomsudparis.vlibtour</groupId>
-    <artifactId>vlibtour-tour-management-system</artifactId>
-    <version>1.0-SNAPSHOT</version>
-  </parent>
-  <groupId>eu.telecomsudparis.vlibtour.vlibtour-tour-management-system</groupId>
-  <artifactId>vlibtour-tour-management-integration-tests</artifactId>
-  <name>vlibtour-tour-management-integration-test: the integration tests of the the VLibTour Tour Management bean (server)</name>
-  <packaging>jar</packaging>
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>eu.telecomsudparis.vlibtour</groupId>
+        <artifactId>vlibtour-tour-management-system</artifactId>
+        <version>1.0-SNAPSHOT</version>
+    </parent>
+    <groupId>eu.telecomsudparis.vlibtour.vlibtour-tour-management-system</groupId>
+    <artifactId>vlibtour-tour-management-integration-tests</artifactId>
+    <name>vlibtour-tour-management-integration-test: the integration tests of the the VLibTour Tour Management bean (server)</name>
+    <packaging>jar</packaging>
 
 
-  <dependencies>
-    <!-- visit common -->
-    <dependency>
-      <groupId>eu.telecomsudparis.vlibtour.vlibtour-libraries</groupId>
-      <artifactId>vlibtour-common</artifactId>
-      <version>1.0-SNAPSHOT</version>
-    </dependency>
-    <!-- entities and the API of vlibtour-tour-management-system -->
-    <dependency>
-      <groupId>eu.telecomsudparis.vlibtour.vlibtour-tour-management-system</groupId>
-      <artifactId>vlibtour-tour-management-entity</artifactId>
-      <version>1.0-SNAPSHOT</version>
-    </dependency>
-    <dependency>
-      <groupId>eu.telecomsudparis.vlibtour.vlibtour-tour-management-system</groupId>
-      <artifactId>vlibtour-tour-management-api</artifactId>
-      <version>1.0-SNAPSHOT</version>
-    </dependency>
-    <dependency>
-      <groupId>jakarta.platform</groupId>
-      <artifactId>jakarta.jakartaee-api</artifactId>
-      <!-- for explanations about scope=provided, please see:
-	   https://maven.apache.org/guides/introduction/introduction-to-dependency-mechanism.html
-      -->
-      <scope>provided</scope>
-    </dependency>      
-    <!-- Running EJB lookup operations in a standalone client requires
-	 GlassFish client jar -->
-    <dependency>
-      <groupId>org.glassfish.main.appclient</groupId>
-      <artifactId>gf-client</artifactId>
-    </dependency>
-  </dependencies>
+    <dependencies>
+        <!-- visit common -->
+        <dependency>
+            <groupId>eu.telecomsudparis.vlibtour.vlibtour-libraries</groupId>
+            <artifactId>vlibtour-common</artifactId>
+            <version>1.0-SNAPSHOT</version>
+        </dependency>
+        <!-- entities and the API of vlibtour-tour-management-system -->
+        <dependency>
+            <groupId>eu.telecomsudparis.vlibtour.vlibtour-tour-management-system</groupId>
+            <artifactId>vlibtour-tour-management-entity</artifactId>
+            <version>1.0-SNAPSHOT</version>
+        </dependency>
+        <dependency>
+            <groupId>eu.telecomsudparis.vlibtour.vlibtour-tour-management-system</groupId>
+            <artifactId>vlibtour-tour-management-api</artifactId>
+            <version>1.0-SNAPSHOT</version>
+        </dependency>
+        <dependency>
+            <groupId>jakarta.platform</groupId>
+            <artifactId>jakarta.jakartaee-api</artifactId>
+            <!-- for explanations about scope=provided, please see:
+                 https://maven.apache.org/guides/introduction/introduction-to-dependency-mechanism.html
+            -->
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.glassfish.gmbal</groupId>
+            <artifactId>gmbal</artifactId>
+            <version>4.1.0</version>
+            <!-- or 'compile' if you run the client outside tests -->
+        </dependency>    
+        <!-- Running EJB lookup operations in a standalone client requires
+        GlassFish client jar -->
+        <dependency>
+            <groupId>org.glassfish.main.appclient</groupId>
+            <artifactId>gf-client</artifactId>
+        </dependency>
+    </dependencies>
 </project>
