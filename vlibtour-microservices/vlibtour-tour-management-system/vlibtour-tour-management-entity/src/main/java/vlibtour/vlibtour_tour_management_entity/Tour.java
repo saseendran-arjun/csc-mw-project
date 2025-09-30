@@ -22,8 +22,14 @@ Contributor(s):
 package vlibtour.vlibtour_tour_management_entity;
 
 import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.List;
 
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.OneToMany;
 /**
  * The entity bean defining a tour in the VLibTour case study. A tour is a
  * sequence of points of interest ({@link POI}).
@@ -46,6 +52,7 @@ public class Tour implements Serializable {
 	/**
 	 * the identifier of the tour
 	 */
+	@Id
 	private String id;
 	
 	/**
@@ -66,8 +73,65 @@ public class Tour implements Serializable {
 	/**
 	 * the list of POIs of the tour
 	 */
-	private List<POI> pointsOfInterest = new ArrayList<POI>();
+	@ElementCollection
+	private List<POI> pointsOfInterest = new ArrayList<>();
 	
+	/**
+	 * gets the identifier of the tour.
+	 * 
+	 * @return the identifier of the tour.
+	 */
+	public String getId() { 
+		return id; 
+	}
+
+	/**
+	 * sets the identifier of the tour.
+	 * 
+	 * @param id
+	 *            the new identifier.
+	 */
+	public void setId(final String id) { 
+		this.id = id; 
+	}
+
+	/**
+	 * gets the description of the tour.
+	 * 
+	 * @return the description of the tour.
+	 */
+	public String getDescription() { 
+		return description; 
+	}
+
+	/**
+	 * sets the description of the tour.
+	 * 
+	 * @param description
+	 *            the new description.
+	 */
+	public void setDescription(final String description) { 
+		this.description = description; 
+	}
+
+	/**
+	 * gets the duration of the tour.
+	 * 
+	 * @return the duration of the tour in hours.
+	 */
+	public double getDuration() { 
+		return duration; 
+	}
+
+	/**
+	 * sets the duration of the tour.
+	 * 
+	 * @param duration
+	 *            the new duration in hours.
+	 */
+	public void setDuration(final double duration) { 
+		this.duration = duration; 
+	}
 	/**
 	 * sets the name of the tour.
 	 * 
@@ -78,6 +142,28 @@ public class Tour implements Serializable {
 		this.name = name;
 	}
 	
+	/**
+	 * adds a POI to the tour.
+	 * 
+	 * @param poi
+	 *            the POI to add.
+	 */
+	public void addPOI(final POI poi) {
+		if (poi != null && !this.pointsOfInterest.contains(poi)) {
+			this.pointsOfInterest.add(poi);
+		}
+	}
+
+	/**
+	 * removes a POI from the tour.
+	 * 
+	 * @param poi
+	 *            the POI to remove.
+	 */
+	public void removePOI(final POI poi) {
+		this.pointsOfInterest.remove(poi);
+	}
+
 	/**
 	 * gets the name of the tour.
 	 * 
@@ -102,8 +188,9 @@ public class Tour implements Serializable {
 	 * 
 	 * @return the sequence of POIs as a list.
 	 */
-	@OneToMany(cascade = ALL, mappedBy = "tourist")
+	@OneToMany(cascade = CascadeType.ALL, mappedBy = "tourist")
 	public List<POI> getPOIs() {
 		return pointsOfInterest;
 	}
+	
 }

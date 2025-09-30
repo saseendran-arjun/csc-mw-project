@@ -22,6 +22,13 @@ Contributor(s):
 package vlibtour.vlibtour_tour_management_entity;
 
 import java.io.Serializable;
+import java.time.LocalDateTime;
+
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+
 
 /**
  * The entity bean defining a point of interest (POI). A {@link Tour} is a
@@ -45,6 +52,7 @@ public class POI implements Serializable {
 	/**
 	 * the identifier of the POI
 	 */
+	@Id
 	private String id;
 	
 	/**
@@ -60,6 +68,7 @@ public class POI implements Serializable {
 	/**
 	 * the category of the POI
 	 */
+	@Enumerated(EnumType.STRING)
 	private POICategory category;
 	
 	public enum POICategory{
@@ -75,11 +84,11 @@ public class POI implements Serializable {
 	 * the image of the POI
 	 */
 	private String imageURL;
-	
+	private double visitTime;
 	/**
 	 * the location of the POI
 	 */
-	private GeoLocation location;
+	// private GeoLocation location;
 	
 	/**
 	 * sets the name of the POI.
@@ -101,8 +110,8 @@ public class POI implements Serializable {
 	}
 	
 	public String getDetails() {
-		return "Any idea?"
-	}
+        return String.format("POI: %s (%s) - %s", name, category, description);
+    }
 	
 	public boolean isOpen(LocalDateTime datetime) {
 		return true;
