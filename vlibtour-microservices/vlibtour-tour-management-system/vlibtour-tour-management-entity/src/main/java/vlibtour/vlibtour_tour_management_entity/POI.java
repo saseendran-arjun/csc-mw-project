@@ -22,7 +22,9 @@ Contributor(s):
 package vlibtour.vlibtour_tour_management_entity;
 
 import java.io.Serializable;
-import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.ZoneDateTime;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -122,7 +124,20 @@ public class POI implements Serializable {
         return String.format("POI: %s (%s) - %s", name, category, description);
     }
 	
-	public boolean isOpen(LocalDateTime datetime) {
-		return true;
+	public boolean isOpen() {
+		ZonedDateTime paris = ZonedDateTime.now(ZoneId.of("Europe/Paris"));
+        LocalTime currentTime = paris.toLocalTime();
+
+        
+        LocalTime openingHour = LocalTime.of(10, 0);
+        LocalTime closingHour = LocalTime.of(18, 0);
+
+        if (currentTime.isBefore(openingHour) || currentTime.isAfter(closingHour)) {
+            System.out.println("It's not open yet.");
+            return false;
+        } else {
+            System.out.println("Welcome.");
+            return true;
+        }
 	}
 }
