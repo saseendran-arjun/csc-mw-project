@@ -20,48 +20,53 @@ Contributor(s):
 -->
 
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/maven-v4_0_0.xsd">
-  <modelVersion>4.0.0</modelVersion>    
-  <parent>
-    <groupId>eu.telecomsudparis.vlibtour</groupId>
-    <artifactId>vlibtour</artifactId>
-    <version>1.0-SNAPSHOT</version>
-    <relativePath>../../pom.xml</relativePath>
-  </parent>
-  <artifactId>vlibtour-tour-management-admin-client</artifactId>
-  <packaging>jar</packaging>
-  <name>vlibtour-tour-management-admin-client: the VLibTour Tour Management admin client</name>
+    <modelVersion>4.0.0</modelVersion>    
+    <parent>
+        <groupId>eu.telecomsudparis.vlibtour</groupId>
+        <artifactId>vlibtour</artifactId>
+        <version>1.0-SNAPSHOT</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+    <artifactId>vlibtour-tour-management-admin-client</artifactId>
+    <packaging>jar</packaging>
+    <name>vlibtour-tour-management-admin-client: the VLibTour Tour Management admin client</name>
 
-  <dependencies>
-    <!-- visit common -->
-    <dependency>
-      <groupId>eu.telecomsudparis.vlibtour.vlibtour-libraries</groupId>
-      <artifactId>vlibtour-common</artifactId>
-      <version>1.0-SNAPSHOT</version>
-    </dependency>
-    <!-- entities and the API of vlibtour-tour-management-system -->
-    <dependency>
-      <groupId>eu.telecomsudparis.vlibtour.vlibtour-tour-management-system</groupId>
-      <artifactId>vlibtour-tour-management-entity</artifactId>
-      <version>1.0-SNAPSHOT</version>
-    </dependency>
-    <dependency>
-      <groupId>eu.telecomsudparis.vlibtour.vlibtour-tour-management-system</groupId>
-      <artifactId>vlibtour-tour-management-api</artifactId>
-      <version>1.0-SNAPSHOT</version>
-    </dependency>
-    <dependency>
-      <groupId>jakarta.platform</groupId>
-      <artifactId>jakarta.jakartaee-api</artifactId>
-      <!-- for explanations about scope=provided, please see:
-	   https://maven.apache.org/guides/introduction/introduction-to-dependency-mechanism.html
-      -->
-      <scope>provided</scope>
-    </dependency>      
-    <!-- Running EJB lookup operations in a standalone client requires
-	 GlassFish client jar -->
-    <dependency>
-      <groupId>org.glassfish.main.appclient</groupId>
-      <artifactId>gf-client</artifactId>
-    </dependency>
-  </dependencies>
+    <dependencies>
+        <!-- visit common -->
+        <dependency>
+            <groupId>eu.telecomsudparis.vlibtour.vlibtour-libraries</groupId>
+            <artifactId>vlibtour-common</artifactId>
+            <version>1.0-SNAPSHOT</version>
+        </dependency>
+        <!-- entities and the API of vlibtour-tour-management-system -->
+        <dependency>
+            <groupId>eu.telecomsudparis.vlibtour.vlibtour-tour-management-system</groupId>
+            <artifactId>vlibtour-tour-management-entity</artifactId>
+            <version>1.0-SNAPSHOT</version>
+        </dependency>
+        <dependency>
+            <groupId>eu.telecomsudparis.vlibtour.vlibtour-tour-management-system</groupId>
+            <artifactId>vlibtour-tour-management-api</artifactId>
+            <version>1.0-SNAPSHOT</version>
+        </dependency>
+        <dependency>
+            <groupId>jakarta.platform</groupId>
+            <artifactId>jakarta.jakartaee-api</artifactId>
+            <!-- for explanations about scope=provided, please see:
+                 https://maven.apache.org/guides/introduction/introduction-to-dependency-mechanism.html
+            -->
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.glassfish.gmbal</groupId>
+            <artifactId>gmbal</artifactId>
+            <version>4.1.0</version>
+        </dependency>      
+        <!-- Running EJB lookup operations in a standalone client requires
+        GlassFish client jar -->
+        <dependency>
+            <groupId>org.glassfish.main.appclient</groupId>
+            <artifactId>gf-client</artifactId>
+        </dependency>
+    </dependencies>
 </project>
