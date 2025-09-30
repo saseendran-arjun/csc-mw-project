@@ -85,6 +85,8 @@ public class POI implements Serializable {
 	 */
 	private String imageURL;
 	private double visitTime;
+	private double latitude;   //for GEO location 
+    private double longitude;
 	/**
 	 * the location of the POI
 	 */
@@ -109,6 +111,13 @@ public class POI implements Serializable {
 		return name;
 	}
 	
+	public String getId() { return id; }
+    public void setId(String id) { this.id = id; }
+
+	public String getDescription() { return description; }
+    public void setDescription(String description) { this.description = description; }
+    
+
 	public String getDetails() {
         return String.format("POI: %s (%s) - %s", name, category, description);
     }
