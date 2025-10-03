@@ -70,7 +70,7 @@ import vlibtour.vlibtour_visit_emulation_api.VisitEmulationService;
  */
 
 // TODO: Annotations 
-
+@Path("/visit-emulation-server")
 public final class VisitEmulationServer implements VisitEmulationService {
 	/**
 	 * the visit of the users.
@@ -306,8 +306,10 @@ public final class VisitEmulationServer implements VisitEmulationService {
 	 * @return the position of the current POI.
 	 */
 	// TODO: Annotations
-	
-	public synchronized Position getNextPOIPosition(final String user) {
+	@GET
+	@Path("/get-next-poi-position/{user}")
+	@Produces(MediaType.APPLICATION_JSON)
+	public synchronized Position getNextPOIPosition(@PathParam("user") final String user) {
 		// delegates to GraphOfPositionsForEmulation
 		return GraphOfPositionsForEmulation.getNextPOIPosition(user);
 	}
@@ -319,8 +321,10 @@ public final class VisitEmulationServer implements VisitEmulationService {
 	 * @return the current position of the user.
 	 */
 	// TODO: Annotations
-	
-	public synchronized Position getCurrentPosition(final String user) {
+	@GET
+	@Path("/get-current-position/{user}")
+	@Produces(MediaType.APPLICATION_JSON)
+	public synchronized Position getCurrentPosition(@PathParam("user") final String user) {
 		// delegates to GraphOfPositionsForEmulation
 		return GraphOfPositionsForEmulation.getCurrentPosition(user);
 	}
@@ -335,8 +339,10 @@ public final class VisitEmulationServer implements VisitEmulationService {
 	 *         already reached.
 	 */
 	// TODO: Annotations
-	
-	public synchronized Position stepInCurrentPath(final String user) {
+	@GET
+	@Path("/step-in-current-path/{user}")
+	@Produces(MediaType.APPLICATION_JSON)
+	public synchronized Position stepInCurrentPath(@PathParam("user") final String user) {
 		// delegates to GraphOfPositionsForEmulation
 		return GraphOfPositionsForEmulation.stepInCurrentPath(user);
 	}
@@ -352,8 +358,10 @@ public final class VisitEmulationServer implements VisitEmulationService {
 	 * @return the next position.
 	 */
 	// TODO: Annotations
-	
-	public synchronized Position stepInVisit(final String user) {
+	@GET
+	@Path("/step-in-visit/{user}")
+	@Produces(MediaType.APPLICATION_JSON)
+	public synchronized Position stepInVisit(@PathParam("user") final String user) {
 		if (GraphOfPositionsForEmulation.getAdjacencySets() == null
 				|| GraphOfPositionsForEmulation.getAdjacencySets().isEmpty()) {
 			throw new IllegalStateException("There is no graph of positions");

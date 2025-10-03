@@ -24,7 +24,7 @@ package vlibtour.vlibtour_tour_management_entity;
 import java.io.Serializable;
 import java.time.LocalTime;
 import java.time.ZoneId;
-import java.time.ZoneDateTime;
+import java.time.ZonedDateTime;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
