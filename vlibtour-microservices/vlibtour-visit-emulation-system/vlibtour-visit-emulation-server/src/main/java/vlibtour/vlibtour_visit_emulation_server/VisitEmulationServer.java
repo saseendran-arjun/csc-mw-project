@@ -21,8 +21,6 @@ Contributor(s):
  */
 package vlibtour.vlibtour_visit_emulation_server;
 
-import static vlibtour.vlibtour_common.Log.EMULATION;
-
 import java.io.IOException;
 import java.net.URI;
 import java.util.HashMap;
@@ -35,10 +33,14 @@ import org.glassfish.grizzly.http.server.HttpServer;
 import org.glassfish.jersey.grizzly2.httpserver.GrizzlyHttpServerFactory;
 import org.glassfish.jersey.server.ResourceConfig;
 
+import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.MediaType;
 import vlibtour.vlibtour_common.ExampleOfAVisitWithTwoTourists;
 import vlibtour.vlibtour_common.GPSPosition;
+import static vlibtour.vlibtour_common.Log.EMULATION;
 import vlibtour.vlibtour_common.Position;
 import vlibtour.vlibtour_visit_emulation_api.VisitEmulationService;
 
@@ -69,8 +71,7 @@ import vlibtour.vlibtour_visit_emulation_api.VisitEmulationService;
  * @author Denis Conan
  */
 
-// TODO: Annotations 
-@Path("/visit-emulation-server")
+@Path("/visitemulation")
 public final class VisitEmulationServer implements VisitEmulationService {
 	/**
 	 * the visit of the users.
@@ -305,9 +306,8 @@ public final class VisitEmulationServer implements VisitEmulationService {
 	 * @param user the identifier of the user.
 	 * @return the position of the current POI.
 	 */
-	// TODO: Annotations
 	@GET
-	@Path("/get-next-poi-position/{user}")
+	@Path("/getNextPOIPosition/{user}")
 	@Produces(MediaType.APPLICATION_JSON)
 	public synchronized Position getNextPOIPosition(@PathParam("user") final String user) {
 		// delegates to GraphOfPositionsForEmulation
@@ -320,9 +320,8 @@ public final class VisitEmulationServer implements VisitEmulationService {
 	 * @param user the identifier of the user.
 	 * @return the current position of the user.
 	 */
-	// TODO: Annotations
 	@GET
-	@Path("/get-current-position/{user}")
+	@Path("/getCurrentPosition/{user}")
 	@Produces(MediaType.APPLICATION_JSON)
 	public synchronized Position getCurrentPosition(@PathParam("user") final String user) {
 		// delegates to GraphOfPositionsForEmulation
@@ -340,7 +339,7 @@ public final class VisitEmulationServer implements VisitEmulationService {
 	 */
 	// TODO: Annotations
 	@GET
-	@Path("/step-in-current-path/{user}")
+	@Path("/stepInCurrentPath/{user}")
 	@Produces(MediaType.APPLICATION_JSON)
 	public synchronized Position stepInCurrentPath(@PathParam("user") final String user) {
 		// delegates to GraphOfPositionsForEmulation
@@ -359,7 +358,7 @@ public final class VisitEmulationServer implements VisitEmulationService {
 	 */
 	// TODO: Annotations
 	@GET
-	@Path("/step-in-visit/{user}")
+	@Path("/stepInVisit/{user}")
 	@Produces(MediaType.APPLICATION_JSON)
 	public synchronized Position stepInVisit(@PathParam("user") final String user) {
 		if (GraphOfPositionsForEmulation.getAdjacencySets() == null

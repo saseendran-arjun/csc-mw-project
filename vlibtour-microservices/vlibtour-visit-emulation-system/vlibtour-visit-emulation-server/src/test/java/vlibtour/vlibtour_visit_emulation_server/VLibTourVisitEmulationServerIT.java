@@ -27,7 +27,6 @@ import java.net.URI;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import jakarta.ws.rs.client.Client;
@@ -51,7 +50,6 @@ class VLibTourVisitEmulationServerIT {
 	}
 
 	@Test
-	@Disabled // FIXME
 	void testGetNextPOIPosition() {
 		Response jsonResponse = service
 				.path("visitemulation/getNextPOIPosition/" + ExampleOfAVisitWithTwoTourists.USER_ID_JOE).request()
@@ -61,7 +59,6 @@ class VLibTourVisitEmulationServerIT {
 	}
 
 	@Test
-	@Disabled // FIXME
 	void testGetCurrentPosition() {
 		Response jsonResponse = service
 				.path("visitemulation/getCurrentPosition/" + ExampleOfAVisitWithTwoTourists.USER_ID_JOE).request()
@@ -71,7 +68,6 @@ class VLibTourVisitEmulationServerIT {
 	}
 
 	@Test
-	@Disabled // FIXME
 	void testStepInCurrentPath() {
 		Response jsonResponse = service
 				.path("visitemulation/getCurrentPosition/" + ExampleOfAVisitWithTwoTourists.USER_ID_JOE).request()
@@ -85,7 +81,6 @@ class VLibTourVisitEmulationServerIT {
 	}
 
 	@Test
-	@Disabled // FIXME
 	void testStepInVisit() {
 		Response jsonResponse = service
 				.path("visitemulation/getNextPOIPosition/" + ExampleOfAVisitWithTwoTourists.USER_ID_JOE).request()
