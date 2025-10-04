@@ -27,7 +27,6 @@ import jakarta.ws.rs.client.Client;
 import jakarta.ws.rs.client.ClientBuilder;
 import jakarta.ws.rs.client.WebTarget;
 import jakarta.ws.rs.core.MediaType;
-
 import vlibtour.vlibtour_common.ExampleOfAVisitWithTwoTourists;
 import vlibtour.vlibtour_common.Position;
 import vlibtour.vlibtour_visit_emulation_api.VisitEmulationService;
@@ -97,7 +96,7 @@ public final class VisitEmulationProxy implements VisitEmulationService {
     /**
      * Closes the client.
      */
-    @Override
+    //@Override
     public void close() {
         if (client != null) {
             client.close();

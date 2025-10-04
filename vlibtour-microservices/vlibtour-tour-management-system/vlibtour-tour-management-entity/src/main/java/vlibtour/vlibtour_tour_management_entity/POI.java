@@ -112,7 +112,100 @@ public class POI implements Serializable {
 	public String getName() {
 		return name;
 	}
-	
+	/**
+ * sets the category of the POI.
+ * 
+ * @param category
+ *            the new category.
+ */
+public void setCategory(final POICategory category) {
+    this.category = category;
+}
+
+/**
+ * gets the category of the POI.
+ * 
+ * @return the category of the POI.
+ */
+public POICategory getCategory() {
+    return category;
+}
+
+/**
+ * sets the image URL of the POI.
+ * 
+ * @param imageURL
+ *            the new image URL.
+ */
+public void setImageURL(final String imageURL) {
+    this.imageURL = imageURL;
+}
+
+/**
+ * gets the image URL of the POI.
+ * 
+ * @return the image URL of the POI.
+ */
+public String getImageURL() {
+    return imageURL;
+}
+
+/**
+ * sets the visit time of the POI.
+ * 
+ * @param visitTime
+ *            the new visit time.
+ */
+public void setVisitTime(final double visitTime) {
+    this.visitTime = visitTime;
+}
+
+/**
+ * gets the visit time of the POI.
+ * 
+ * @return the visit time of the POI.
+ */
+public double getVisitTime() {
+    return visitTime;
+}
+
+/**
+ * sets the latitude of the POI.
+ * 
+ * @param latitude
+ *            the new latitude.
+ */
+public void setLatitude(final double latitude) {
+    this.latitude = latitude;
+}
+
+/**
+ * gets the latitude of the POI.
+ * 
+ * @return the latitude of the POI.
+ */
+public double getLatitude() {
+    return latitude;
+}
+
+/**
+ * sets the longitude of the POI.
+ * 
+ * @param longitude
+ *            the new longitude.
+ */
+public void setLongitude(final double longitude) {
+    this.longitude = longitude;
+}
+
+/**
+ * gets the longitude of the POI.
+ * 
+ * @return the longitude of the POI.
+ */
+public double getLongitude() {
+    return longitude;
+}
 	public String getId() { return id; }
     public void setId(String id) { this.id = id; }
 
