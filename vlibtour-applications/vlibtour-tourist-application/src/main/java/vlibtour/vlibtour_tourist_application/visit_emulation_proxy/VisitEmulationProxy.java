@@ -21,71 +21,86 @@ Contributor(s):
  */
 package vlibtour.vlibtour_tourist_application.visit_emulation_proxy;
 
+import java.net.URI;
+
+import jakarta.ws.rs.client.Client;
+import jakarta.ws.rs.client.ClientBuilder;
+import jakarta.ws.rs.client.WebTarget;
+import jakarta.ws.rs.core.MediaType;
+
+import vlibtour.vlibtour_common.ExampleOfAVisitWithTwoTourists;
 import vlibtour.vlibtour_common.Position;
 import vlibtour.vlibtour_visit_emulation_api.VisitEmulationService;
 
 /**
- * The REST Proxy (for clients) of the VLibTour Visit Emulation Server.
+ * The REST Proxy (for clients) of the VLibTour Visit Emulation Server.
  */
 public final class VisitEmulationProxy implements VisitEmulationService {
-	/**
-	 * constructs the REST proxy.
-	 */
-	public VisitEmulationProxy() {
-		throw new UnsupportedOperationException("Not implemented, yet");
-	}
 
-	/**
-	 * gets the position of the next POI to visit when arrived at the end of the
-	 * current path, that is the next POI in the visit. This position is the last
-	 * one of the current path.
-	 * 
-	 * @param user the identifier of the user.
-	 * @return the position of the current POI.
-	 */
-	public synchronized Position getNextPOIPosition(final String user) {
-		throw new UnsupportedOperationException("Not implemented, yet");
-	}
+    private final Client client;
+    private final WebTarget service;
 
-	/**
-	 * gets the current position of a user.
-	 * 
-	 * @param user the identifier of the user.
-	 * @return the current position of the user.
-	 */
-	public synchronized Position getCurrentPosition(final String user) {
-		throw new UnsupportedOperationException("Not implemented, yet");
-	}
+    /**
+     * Constructs the REST proxy.
+     */
+    public VisitEmulationProxy() {
+        // Create the client
+        client = ClientBuilder.newClient();
 
-	/**
-	 * steps to the next position in the current path. It returns the new position
-	 * of the user, or the same if the end of the path is already reached.
-	 * 
-	 * @param user the identifier of the user.
-	 * @return the new position of the user, or the same if the end of the path is
-	 *         already reached.
-	 */
-	public synchronized Position stepInCurrentPath(final String user) {
-		throw new UnsupportedOperationException("Not implemented, yet");
-	}
+        // Build the base URI from the shared constant
+        URI baseUri = URI.create(ExampleOfAVisitWithTwoTourists.BASE_URI_WEB_SERVER);
 
-	/**
-	 * when at a POI, steps in the visit---i.e. ask the visit emulation server for
-	 * the position to the next POI. If the current POI is the last one, i.e. the
-	 * user is already at the end of the visit, the position that is returned is the
-	 * position of the current POI.
-	 * 
-	 * @param user the identifier of the user.
-	 * @return the next position.
-	 */
-	public synchronized Position stepInVisit(final String user) {
-		throw new UnsupportedOperationException("Not implemented, yet");
-	}
+        // Create a WebTarget for the Visit Emulation service
+        service = client.target(baseUri);
+    }
 
-	/**
-	 * closes the client.
-	 */
-	public void close() {
-		throw new UnsupportedOperationException("Not implemented, yet");
-	}
+    /**
+     * Gets the position of the next POI to visit.
+     */
+    @Override
+    public synchronized Position getNextPOIPosition(final String user) {
+        return service.path("visitemulation/getNextPOIPosition/" + user)
+                .request(MediaType.APPLICATION_JSON)
+                .get(Position.class);
+    }
+
+    /**
+     * Gets the current position of a user.
+     */
+    @Override
+    public synchronized Position getCurrentPosition(final String user) {
+        return service.path("visitemulation/getCurrentPosition/" + user)
+                .request(MediaType.APPLICATION_JSON)
+                .get(Position.class);
+    }
+
+    /**
+     * Steps to the next position in the current path.
+     */
+    @Override
+    public synchronized Position stepInCurrentPath(final String user) {
+        return service.path("visitemulation/stepInCurrentPath/" + user)
+                .request(MediaType.APPLICATION_JSON)
+                .get(Position.class);
+    }
+
+    /**
+     * Steps to the next POI in the visit.
+     */
+    @Override
+    public synchronized Position stepInVisit(final String user) {
+        return service.path("visitemulation/stepInVisit/" + user)
+                .request(MediaType.APPLICATION_JSON)
+                .get(Position.class);
+    }
+
+    /**
+     * Closes the client.
+     */
+    @Override
+    public void close() {
+        if (client != null) {
+            client.close();
+        }
+    }
 }
