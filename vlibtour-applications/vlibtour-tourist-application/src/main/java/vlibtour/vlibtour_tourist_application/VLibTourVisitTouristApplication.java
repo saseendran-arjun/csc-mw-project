@@ -38,6 +38,7 @@ import org.openstreetmap.gui.jmapviewer.MapMarkerDot;
 
 import com.rabbitmq.tools.jsonrpc.JsonRpcException;
 
+import jakarta.resource.spi.IllegalStateException;
 import vlibtour.vlibtour_common.ExampleOfAVisitWithTwoTourists;
 import vlibtour.vlibtour_common.Position;
 import vlibtour.vlibtour_lobby_room_api.InAMQPPartException;
@@ -57,15 +58,15 @@ import vlibtour.vlibtour_tourist_application.visit_emulation_proxy.VisitEmulatio
  * room server, to the group communication system, and to the visit emulation
  * server visit should be implemented using the design pattern Delegation (see
  * https://en.wikipedia.org/wiki/Delegation_pattern).
- * 
+ *
  * A client creates two queues to receive messages from the broker; the binding
  * keys are of the form "{@code *.*.identity}" and "{@code *.*.location}" while
  * the routing keys are of the form "{@code sender.receiver.identity|location}".
- * 
+ *
  * This class uses the classes {@code MapHelper} and {@code BasicMap} for
  * displaying the tourists on the map of Paris. Use the attributes for the
  * color, the map, the map marker dot, etc.
- * 
+ *
  * @author Denis Conan
  */
 public class VLibTourVisitTouristApplication {
@@ -137,7 +138,7 @@ public class VLibTourVisitTouristApplication {
 	 * </ul>
 	 * </li>
 	 * </ul>
-	 * 
+	 *
 	 * @param tourId      the tour identifier of this application.
 	 * @param gcsId       the identifier of the group communication system that the
 	 *                    application is going to connect to (create/join). AMQP
@@ -195,13 +196,13 @@ public class VLibTourVisitTouristApplication {
 		// (Please, do not implement all these parts in the handleDelivery
 		// method of the anonymous class, but create instance methods!)
 		// - set the consumer, etc.
-		
+
 	}
 
 	/**
 	 * executes the tourist application. <br>
 	 * We prefer insert comments in the method instead of detailing the method here.
-	 * 
+	 *
 	 * @param args the command line arguments.
 	 * @throws Exception all the potential problems (since this is a demonstrator,
 	 *                   apply the strategy "fail fast").
@@ -232,15 +233,21 @@ public class VLibTourVisitTouristApplication {
 		}
 		Set<String> group = ExampleOfAVisitWithTwoTourists.DALTON_GROUP;
 		VLIBTOUR.info("{}", () -> userId + "'s application is starting");
-		// instantiate the tour management proxy in order to get the list of POIs of the tour
-		// TODO TOUR 
+		// instantiate the tour management proxy in order to get the list of POIs of the
+		// tour
+		// TODO TOUR
 		// instantiate the tourManagement proxy
-		// tourManagementProxy = xxx
+		tourManagementProxy = new VLibTourTourManagementProxy();
+
 		// TODO TOUR (necessary for the VISITEMULATION)
-		// populate the tour information 
-		Tour tour = null;
-		
-		
+		// populate the tour information
+		Tour tour = tourManagementProxy.findTour(tourId);
+		if (tour == null) {
+			throw new IllegalStateException("Tour with id '" + tourId + "' was not found");
+		}
+
+		VLIBTOUR.info("{}", () -> "Tour '" + tourId + "' successfully retrieved. POIs: " + tour.getPOIs().size());
+
 		// TODO GROUPCOMM
 		// the identifier of the group communication system is the string concatenation
 		// of the identifier of the tour,
@@ -254,13 +261,12 @@ public class VLibTourVisitTouristApplication {
 		final VLibTourVisitTouristApplication client = new VLibTourVisitTouristApplication(tourId, gcsId, userId,
 				isInitiator);
 		final long shortDuration = 1000;
-		
-		
-		// TODO VISITEMULATION instantiate the visit emulation proxy 
+
+		// TODO VISITEMULATION instantiate the visit emulation proxy
 		// visitEmulationProxy = xxx
-		// TODO VISITEMULATION through the emulation proxy, get the first position of the tourist 
-		//                 who launched the application (whose name is in userId)
-		
+		// TODO VISITEMULATION through the emulation proxy, get the first position of
+		// the tourist
+		// who launched the application (whose name is in userId)
 
 		// if this is the initiator
 		// - set the map viewer of the scenario
@@ -285,11 +291,13 @@ public class VLibTourVisitTouristApplication {
 
 			Thread.sleep(shortDuration);
 			// TODO VISITEMULATION
-			// Show userId first position on the map 
-			// MapHelper.addTouristOnMap(map, ExampleOfAVisitWithTwoTourists.COLOR_TOURIST, font,
-			//		userId, userPosition);
-			
-			// TODO show other users first position on the map, they can start at the same position as the initiator  
+			// Show userId first position on the map
+			// MapHelper.addTouristOnMap(map, ExampleOfAVisitWithTwoTourists.COLOR_TOURIST,
+			// font,
+			// userId, userPosition);
+
+			// TODO show other users first position on the map, they can start at the same
+			// position as the initiator
 			// Repaint the modified map
 			map.repaint();
 			// wait for painting the map
@@ -298,25 +306,25 @@ public class VLibTourVisitTouristApplication {
 		// TODO GROUPCOMM
 		// start the consumption of messages (e.g. positions of group members)
 		// from the group communication system
-		
-		// TODO GROUPCOMM and VISITEMULATION 
-		// loop until the end of the visit is detected
-		// while looping, 
-		  // VISITEMULATION Update UserId Position
-		  // Update other group members position
-		  // For the initiator 
-		    // Move all the users on the map with MapHelper.moveTouristOnMap(<username>,<userposition>);
-		    // Repaint the map with map.repaint();
-		    // wait for painting the map with Thread.sleep(LONG_DURATION);
 
-		
+		// TODO GROUPCOMM and VISITEMULATION
+		// loop until the end of the visit is detected
+		// while looping,
+		// VISITEMULATION Update UserId Position
+		// Update other group members position
+		// For the initiator
+		// Move all the users on the map with
+		// MapHelper.moveTouristOnMap(<username>,<userposition>);
+		// Repaint the map with map.repaint();
+		// wait for painting the map with Thread.sleep(LONG_DURATION);
+
 		// TODO GROUPCOMM and LOBBYROOM
-		// At the end of the loop 
+		// At the end of the loop
 		// lobby room proxy: nothing to close
 		// group communication proxy: close the channel and the connection
 
 		// TODO VISITEMULATION close the visit emulation proxy
-		
+
 		// close the map
 		if (isInitiator) {
 			map.dispatchEvent(new WindowEvent(map, WindowEvent.WINDOW_CLOSING));
