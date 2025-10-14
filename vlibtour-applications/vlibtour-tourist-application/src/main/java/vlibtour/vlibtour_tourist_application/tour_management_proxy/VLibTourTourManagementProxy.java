@@ -48,7 +48,7 @@ public final class VLibTourTourManagementProxy {
 		try {
 			InitialContext context = new InitialContext();
 			vlibtt = (VlibTourTourManagementService) context
-					.lookup("java:global/vlibtour_tour_management_bean/VlibTourTourManagementBean!"
+					.lookup("java:global/vlibtour_tour_management/VlibTourTourManagementBean!"
 							+ "vlibtour.vlibtour_tour_management_api.VlibTourTourManagementService");
 		} catch (NamingException e) {
 			throw new NamingException("Failed to lookup VlibTourTourManagementService: " + e.getMessage());
