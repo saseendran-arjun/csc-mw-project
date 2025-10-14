@@ -24,6 +24,8 @@ import java.awt.Color;
 import java.awt.Font;
 import java.awt.event.WindowEvent;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -232,11 +234,33 @@ public class VLibTourVisitTouristApplication {
         // TODO TOUR
 
         // instantiate the tourManagement proxy
-        tourManagementProxy = new VLibTourTourManagementProxy();
+        // tourManagementProxy = new VLibTourTourManagementProxy();
+        // // TODO TOUR (necessary for the VISITEMULATION)
+        // // populate the tour information
+        // Tour tour = tourManagementProxy.findTour(tourId);
+        // TODO TOUR - Hardcoded for REST lab (will be replaced when EJB is deployed)
+        List<POI> pois = new ArrayList<>();
 
-        // TODO TOUR (necessary for the VISITEMULATION)
-        // populate the tour information
-        Tour tour = tourManagementProxy.findTour(tourId);
+        POI poi1 = new POI();
+        poi1.setName(ExampleOfAVisitWithTwoTourists.POSITION4.getName());
+        poi1.setDescription(ExampleOfAVisitWithTwoTourists.POSITION4.getDescription());
+        pois.add(poi1);
+
+        POI poi2 = new POI();
+        poi2.setName(ExampleOfAVisitWithTwoTourists.POSITION19.getName());
+        poi2.setDescription(ExampleOfAVisitWithTwoTourists.POSITION19.getDescription());
+        pois.add(poi2);
+
+        POI poi3 = new POI();
+        poi3.setName(ExampleOfAVisitWithTwoTourists.POSITION47.getName());
+        poi3.setDescription(ExampleOfAVisitWithTwoTourists.POSITION47.getDescription());
+        pois.add(poi3);
+
+        Tour tour = new Tour();
+        tour.setName(tourId);
+        tour.setDescription("description of " + tourId);
+        tour.setPOIs(pois);
+
         if (tour == null) {
             throw new IllegalStateException("Tour with id '" + tourId + "' was not found");
         }
