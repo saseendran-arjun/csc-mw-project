@@ -26,6 +26,7 @@ package vlibtour.vlibtour_bikestation.emulatedserver;
 import java.util.List;
 
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -34,24 +35,24 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import vlibtour.vlibtour_bikestation.emulatedserver.generated_from_json.Station;
 
 class ScenarioParisStationsIT {
-	static  String REST_URI ;
+	static String REST_URI;
 
 	@SuppressWarnings("unused")
 	private static String fileName = "src/main/resources/paris.json";
 	@SuppressWarnings("unused")
-	private static Stations stations; 
+	private static Stations stations;
 	@SuppressWarnings("unused")
-	private static List<Station> stationList; 
+	private static List<Station> stationList;
 
 	@BeforeAll
 	static void setUp() throws Exception {
-		// Get Paris Stations from file 
+		// Get Paris Stations from file
 		@SuppressWarnings("unused")
 		ObjectMapper mapper = new ObjectMapper();
-		
 
-		//JSON from file to Object
-                // stationList = Arrays.asList(mapper.readValue(new File(fileName), Station[].class));
+		// JSON from file to Object
+		// stationList = Arrays.asList(mapper.readValue(new File(fileName),
+		// Station[].class));
 		// stations=new Stations(stationList);
 	}
 
@@ -61,8 +62,8 @@ class ScenarioParisStationsIT {
 
 	@Test
 	void testReadStations() {
-            // FIXME System.out.println(stations.toString());
-            // FIXME Assertions.assertEquals(1228, stationList.size());
-            // FIXME Assertions.assertNotNull(stations.lookupNumber(10042));		
+		System.out.println(stations.toString());
+		Assertions.assertEquals(1228, stationList.size());
+		// Assertions.assertNotNull(stations.lookupNumber(10042));
 	}
 }

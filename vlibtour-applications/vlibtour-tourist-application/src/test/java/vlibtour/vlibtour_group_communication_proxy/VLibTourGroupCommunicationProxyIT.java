@@ -38,7 +38,6 @@ import com.rabbitmq.http.client.ClientParameters;
 import vlibtour.vlibtour_lobby_room_api.InAMQPPartException;
 
 class VLibTourGroupCommunicationProxyIT {
-
 	@SuppressWarnings("unused")
 	private static Client c;
 

@@ -1,3 +1,4 @@
+
 #!/bin/bash
 
 # killall java # to think about the possibility of processes from old executions!

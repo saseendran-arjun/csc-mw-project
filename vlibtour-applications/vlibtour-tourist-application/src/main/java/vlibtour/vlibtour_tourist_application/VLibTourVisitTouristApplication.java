@@ -20,6 +20,10 @@
  */
 package vlibtour.vlibtour_tourist_application;
 
+import static vlibtour.vlibtour_common.ExampleOfAVisitWithTwoTourists.USER_ID_AVREL;
+import static vlibtour.vlibtour_common.ExampleOfAVisitWithTwoTourists.USER_ID_JOE;
+import static vlibtour.vlibtour_common.Log.VLIBTOUR;
+
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.event.WindowEvent;
@@ -37,9 +41,6 @@ import com.rabbitmq.tools.jsonrpc.JsonRpcException;
 
 import jakarta.resource.spi.IllegalStateException;
 import vlibtour.vlibtour_common.ExampleOfAVisitWithTwoTourists;
-import static vlibtour.vlibtour_common.ExampleOfAVisitWithTwoTourists.USER_ID_AVREL;
-import static vlibtour.vlibtour_common.ExampleOfAVisitWithTwoTourists.USER_ID_JOE;
-import static vlibtour.vlibtour_common.Log.VLIBTOUR;
 import vlibtour.vlibtour_common.Position;
 import vlibtour.vlibtour_lobby_room_api.InAMQPPartException;
 import vlibtour.vlibtour_lobby_room_api.VLibTourLobbyService;
@@ -140,25 +141,33 @@ public class VLibTourVisitTouristApplication {
      * </li>
      * </ul>
      *
-     * @param tourId the tour identifier of this application.
-     * @param gcsId the identifier of the group communication system that the
-     * application is going to connect to (create/join). AMQP speaking, this
-     * string is used to name the virtual host—i.e. by a slight abuse of
-     * language, the group communication system.
-     * @param userId the user identifier of this client application.
+     * @param tourId      the tour identifier of this application.
+     * @param gcsId       the identifier of the group communication system that the
+     *                    application is going to connect to (create/join). AMQP
+     *                    speaking, this
+     *                    string is used to name the virtual host—i.e. by a slight
+     *                    abuse of
+     *                    language, the group communication system.
+     * @param userId      the user identifier of this client application.
      * @param isInitiator the boolean stating whether this user is the initiator
-     * of the visit.
-     * @throws InAMQPPartException the exception thrown in case of a problem in
-     * the AMQP part.
+     *                    of the visit.
+     * @throws InAMQPPartException             the exception thrown in case of a
+     *                                         problem in
+     *                                         the AMQP part.
      * @throws VlibTourTourManagementException problem in the name or
-     * description of POIs.
-     * @throws IOException problem when setting the communication configuration
-     * with the broker.
-     * @throws TimeoutException problem in creation of connection, channel,
-     * client before the RPC to the lobby room.
-     * @throws JsonRpcException problem in creation of connection, channel,
-     * client before the RPC to the lobby room.
-     * @throws InterruptedException thread interrupted in call sleep.
+     *                                         description of POIs.
+     * @throws IOException                     problem when setting the
+     *                                         communication configuration
+     *                                         with the broker.
+     * @throws TimeoutException                problem in creation of connection,
+     *                                         channel,
+     *                                         client before the RPC to the lobby
+     *                                         room.
+     * @throws JsonRpcException                problem in creation of connection,
+     *                                         channel,
+     *                                         client before the RPC to the lobby
+     *                                         room.
+     * @throws InterruptedException            thread interrupted in call sleep.
      */
     public VLibTourVisitTouristApplication(final String tourId, final String gcsId, final String userId,
             final boolean isInitiator) throws InAMQPPartException, VlibTourTourManagementException, IOException,
@@ -201,7 +210,7 @@ public class VLibTourVisitTouristApplication {
      *
      * @param args the command line arguments.
      * @throws Exception all the potential problems (since this is a
-     * demonstrator, apply the strategy "fail fast").
+     *                   demonstrator, apply the strategy "fail fast").
      */
     public static void main(final String[] args) throws Exception {
         String usage = "USAGE: " + VLibTourVisitTouristApplication.class.getCanonicalName()
@@ -261,10 +270,6 @@ public class VLibTourVisitTouristApplication {
         tour.setDescription("description of " + tourId);
         tour.setPOIs(pois);
 
-        if (tour == null) {
-            throw new IllegalStateException("Tour with id '" + tourId + "' was not found");
-        }
-
         VLIBTOUR.info("{}", () -> "Tour '" + tourId + "' successfully retrieved. POIs: " + tour.getPOIs().size());
 
         // TODO GROUPCOMM
@@ -314,7 +319,8 @@ public class VLibTourVisitTouristApplication {
             Thread.sleep(shortDuration);
             // TODO VISITEMULATION
             // Show userId first position on the map
-            MapMarkerDot userDot = MapHelper.addTouristOnMap(map, ExampleOfAVisitWithTwoTourists.COLOR_TOURIST, font, userId, userPosition);
+            MapMarkerDot userDot = MapHelper.addTouristOnMap(map, ExampleOfAVisitWithTwoTourists.COLOR_TOURIST, font,
+                    userId, userPosition);
             mapDots.put(userId, userDot);
             // MapHelper.addTouristOnMap(map, ExampleOfAVisitWithTwoTourists.COLOR_TOURIST,
             // font,
@@ -341,8 +347,8 @@ public class VLibTourVisitTouristApplication {
                 final Position positionForLog = currentPosition;
                 VLIBTOUR.info("{}", () -> userId + " at position: " + positionForLog.getName());
                 // Update other group members position
-                if (isInitiator) {	// For the initiator
-                    MapMarkerDot dot = mapDots.get(userId);  // Get the stored dot
+                if (isInitiator) { // For the initiator
+                    MapMarkerDot dot = mapDots.get(userId); // Get the stored dot
                     MapHelper.moveTouristOnMap(dot, currentPosition);
                     // MapHelper.moveTouristOnMap(<username>,<userposition>);
                     map.repaint();// Repaint the map with map.repaint();

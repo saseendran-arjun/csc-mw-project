@@ -21,6 +21,8 @@ Contributor(s):
  */
 package vlibtour.vlibtour_visit_emulation_server;
 
+import static vlibtour.vlibtour_common.Log.EMULATION;
+
 import java.io.IOException;
 import java.net.URI;
 import java.util.HashMap;
@@ -40,7 +42,6 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import vlibtour.vlibtour_common.ExampleOfAVisitWithTwoTourists;
 import vlibtour.vlibtour_common.GPSPosition;
-import static vlibtour.vlibtour_common.Log.EMULATION;
 import vlibtour.vlibtour_common.Position;
 import vlibtour.vlibtour_visit_emulation_api.VisitEmulationService;
 
@@ -254,8 +255,8 @@ public final class VisitEmulationServer implements VisitEmulationService {
 		GraphOfPositionsForEmulation.addEdge(adjacencyLists, p07, p11);
 		GraphOfPositionsForEmulation.addEdge(adjacencyLists, p11, p13);
 		GraphOfPositionsForEmulation.addEdge(adjacencyLists, p13, p15);
- 		GraphOfPositionsForEmulation.addEdge(adjacencyLists, p15, p17);
-                GraphOfPositionsForEmulation.addEdge(adjacencyLists, p17, p19);
+		GraphOfPositionsForEmulation.addEdge(adjacencyLists, p15, p17);
+		GraphOfPositionsForEmulation.addEdge(adjacencyLists, p17, p19);
 		// third path that reconnects to the second path
 		GraphOfPositionsForEmulation.addEdge(adjacencyLists, p05, p08);
 		GraphOfPositionsForEmulation.addEdge(adjacencyLists, p08, p10);
@@ -337,7 +338,6 @@ public final class VisitEmulationServer implements VisitEmulationService {
 	 * @return the new position of the user, or the same if the end of the path is
 	 *         already reached.
 	 */
-	// TODO: Annotations
 	@GET
 	@Path("/stepInCurrentPath/{user}")
 	@Produces(MediaType.APPLICATION_JSON)
@@ -356,7 +356,6 @@ public final class VisitEmulationServer implements VisitEmulationService {
 	 * @param user the identifier of the user.
 	 * @return the next position.
 	 */
-	// TODO: Annotations
 	@GET
 	@Path("/stepInVisit/{user}")
 	@Produces(MediaType.APPLICATION_JSON)
