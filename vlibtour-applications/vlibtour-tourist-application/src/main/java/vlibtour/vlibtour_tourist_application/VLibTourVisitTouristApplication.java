@@ -28,8 +28,6 @@ import java.awt.Color;
 import java.awt.Font;
 import java.awt.event.WindowEvent;
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -169,7 +167,7 @@ public class VLibTourVisitTouristApplication {
      *                                         room.
      * @throws InterruptedException            thread interrupted in call sleep.
      */
-    public VLibTourVisitTouristApplication(final String tourId, final String gcsId, final String userId,
+    public VLibTourVisitTouristApplication(final String tourId, final String groupId, final String userId,
             final boolean isInitiator) throws InAMQPPartException, VlibTourTourManagementException, IOException,
             JsonRpcException, TimeoutException, InterruptedException {
         if (tourId == null || tourId.equals("")) {
@@ -190,7 +188,7 @@ public class VLibTourVisitTouristApplication {
         // TODO GROUPCOMM
         // instantiate the group communication proxy, which opens a connection, a
         // channel and create an exchange, a queue, etc.
-        // groupCommProxy = xxx
+        groupCommProxy = new VLibTourGroupCommunicationSystemProxy(groupId, tourId, userId);
         // TODO GROUPCOMM
         // set the consumer of RabbitMQ messages of the group communication system (via
         // a call to the proxy)
@@ -238,37 +236,19 @@ public class VLibTourVisitTouristApplication {
         }
         Set<String> group = ExampleOfAVisitWithTwoTourists.DALTON_GROUP;
         VLIBTOUR.info("{}", () -> userId + "'s application is starting");
+
         // instantiate the tour management proxy in order to get the list of POIs of the
         // tour
-        // TODO TOUR
 
         // instantiate the tourManagement proxy
-        // tourManagementProxy = new VLibTourTourManagementProxy();
-        // // TODO TOUR (necessary for the VISITEMULATION)
-        // // populate the tour information
-        // Tour tour = tourManagementProxy.findTour(tourId);
-        // TODO TOUR - Hardcoded for REST lab (will be replaced when EJB is deployed)
-        List<POI> pois = new ArrayList<>();
+        tourManagementProxy = new VLibTourTourManagementProxy();
 
-        POI poi1 = new POI();
-        poi1.setName(ExampleOfAVisitWithTwoTourists.POSITION4.getName());
-        poi1.setDescription(ExampleOfAVisitWithTwoTourists.POSITION4.getDescription());
-        pois.add(poi1);
-
-        POI poi2 = new POI();
-        poi2.setName(ExampleOfAVisitWithTwoTourists.POSITION19.getName());
-        poi2.setDescription(ExampleOfAVisitWithTwoTourists.POSITION19.getDescription());
-        pois.add(poi2);
-
-        POI poi3 = new POI();
-        poi3.setName(ExampleOfAVisitWithTwoTourists.POSITION47.getName());
-        poi3.setDescription(ExampleOfAVisitWithTwoTourists.POSITION47.getDescription());
-        pois.add(poi3);
-
-        Tour tour = new Tour();
-        tour.setName(tourId);
-        tour.setDescription("description of " + tourId);
-        tour.setPOIs(pois);
+        // TODO TOUR (necessary for the VISITEMULATION)
+        // populate the tour information
+        Tour tour = tourManagementProxy.findTour(tourId);
+        if (tour == null) {
+            throw new IllegalStateException("Tour with id '" + tourId + "' was not found");
+        }
 
         VLIBTOUR.info("{}", () -> "Tour '" + tourId + "' successfully retrieved. POIs: " + tour.getPOIs().size());
 
@@ -287,11 +267,8 @@ public class VLibTourVisitTouristApplication {
         final long shortDuration = 1000;
         mapDots = new java.util.HashMap<>();
 
-        // TODO VISITEMULATION instantiate the visit emulation proxy
         visitEmulationProxy = new VisitEmulationProxy();
-        // visitEmulationProxy = xxx
-        // TODO VISITEMULATION through the emulation proxy, get the first position of
-        Position userPosition = visitEmulationProxy.getNextPOIPosition(userId); // the tourist
+        Position userPosition = visitEmulationProxy.getNextPOIPosition(userId);
         VLIBTOUR.info("{}", () -> userId + "'s starting position: " + userPosition.getName());
         // who launched the application (whose name is in userId)
 
