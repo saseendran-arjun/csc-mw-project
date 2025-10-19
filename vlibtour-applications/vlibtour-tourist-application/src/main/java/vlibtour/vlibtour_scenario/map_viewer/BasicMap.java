@@ -86,15 +86,16 @@ public class BasicMap extends JFrame implements JMapViewerEventListener {
 		setExtendedState(Frame.MAXIMIZED_BOTH);
 		JPanel panelTop = new JPanel();
 		JPanel panelBottom = new JPanel();
-		JComboBox<TileSource> tileSourceSelector = new JComboBox<>(new TileSource[] {new OsmTileSource.Mapnik(),
-                         new OsmTileSource.CycleMap() {
- 							@Override
- 							protected String getApiKey() {
- 								return "API_KEY_HERE";
- 							}}, new BingAerialTileSource(), });
+		JComboBox<TileSource> tileSourceSelector = new JComboBox<>(new TileSource[] { new OsmTileSource.Mapnik(),
+				new OsmTileSource.CycleMap() {
+					@Override
+					protected String getApiKey() {
+						return "API_KEY_HERE";
+					}
+				}, new BingAerialTileSource(), });
 		tileSourceSelector.addItemListener(e -> map().setTileSource((TileSource) e.getItem()));
 		JComboBox<TileLoader> tileLoaderSelector;
-		tileLoaderSelector = new JComboBox<>(new TileLoader[] {new OsmTileLoader(map()) });
+		tileLoaderSelector = new JComboBox<>(new TileLoader[] { new OsmTileLoader(map()) });
 		tileLoaderSelector.addItemListener(e -> map().setTileLoader((TileLoader) e.getItem()));
 		map().setTileLoader((TileLoader) tileLoaderSelector.getSelectedItem());
 		panelTop.add(tileSourceSelector);
@@ -112,7 +113,7 @@ public class BasicMap extends JFrame implements JMapViewerEventListener {
 		panelBottom.add(showTileGrid);
 		final JCheckBox showZoomControls = new JCheckBox("Show zoom controls");
 		showZoomControls.setSelected(map().getZoomControlsVisible());
-		showZoomControls.addActionListener(e -> map().setZoomContolsVisible(showZoomControls.isSelected()));
+		showZoomControls.addActionListener(e -> map().setZoomControlsVisible(showZoomControls.isSelected()));
 		panelBottom.add(showZoomControls);
 		final JCheckBox scrollWrapEnabled = new JCheckBox("Scrollwrap enabled");
 		scrollWrapEnabled.addActionListener(e -> map().setScrollWrapEnabled(scrollWrapEnabled.isSelected()));
@@ -145,7 +146,7 @@ public class BasicMap extends JFrame implements JMapViewerEventListener {
 				Thread.currentThread().getContextClassLoader().getResource("osm-mapnik/").toString(), zoomLevel,
 				zoomLevel));
 		map().setMapMarkerVisible(true);
-		map().setZoomContolsVisible(true);
+		map().setZoomControlsVisible(true);
 	}
 
 	/**
