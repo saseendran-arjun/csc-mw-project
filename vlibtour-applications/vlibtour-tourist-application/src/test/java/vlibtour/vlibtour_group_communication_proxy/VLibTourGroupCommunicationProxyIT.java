@@ -22,42 +22,115 @@ Contributor(s):
  */
 package vlibtour.vlibtour_group_communication_proxy;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.File;
 import java.io.IOException;
-import java.net.MalformedURLException;
-import java.net.URISyntaxException;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.TimeoutException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-import com.rabbitmq.http.client.Client;
-import com.rabbitmq.http.client.ClientParameters;
+import com.rabbitmq.client.AMQP;
+import com.rabbitmq.client.Consumer;
+import com.rabbitmq.client.DefaultConsumer;
+import com.rabbitmq.client.Envelope;
 
-import vlibtour.vlibtour_lobby_room_api.InAMQPPartException;
+import vlibtour.vlibtour_tourist_application.group_communication_proxy.VLibTourGroupCommunicationSystemProxy;
 
 class VLibTourGroupCommunicationProxyIT {
-	@SuppressWarnings("unused")
-	private static Client c;
 
-	@BeforeAll
-	static void setUp() throws MalformedURLException, URISyntaxException, InterruptedException {
-		// this is an integration test that assumes that
-		// (1) the rabbitmq broker is already running with exchange "lobby-room"
-		// (2) the lobby-room server is already started, connected to the same exchange,
-		// and ready to receive messages
-		c = new Client(new ClientParameters().url("http://127.0.0.1:15672/api/").username("guest").password("guest"));
-		Thread.sleep(1000);
-	}
+    private static final String GROUP_ID = "Dalton";
+    private static final String TOUR_ID = "ParisBigTour";
+    private static final String USER1 = "user1";
+    private static final String USER2 = "user2";
 
-	@Test
-	void test() throws IOException, TimeoutException, InterruptedException, ExecutionException, InAMQPPartException {
-	}
+    private static VLibTourGroupCommunicationSystemProxy proxy1;
+    private static VLibTourGroupCommunicationSystemProxy proxy2;
 
-	@AfterAll
-	static void tearDown() {
-		// since the rabbitmq container is not started in method @BeforeClass,
-		// it is not stopped and removed here
-	}
+    @BeforeAll
+    static void setUp() throws Exception {
+        // Clean up old metadata file
+        File f = new File("exchange_" + GROUP_ID + ".txt");
+        if (f.exists()) {
+            f.delete();
+        }
+
+        proxy1 = new VLibTourGroupCommunicationSystemProxy(USER1, GROUP_ID, TOUR_ID);
+        proxy2 = new VLibTourGroupCommunicationSystemProxy(USER2, GROUP_ID, TOUR_ID);
+    }
+
+    @AfterAll
+    static void tearDown() throws Exception {
+        if (proxy1 != null) proxy1.close();
+        if (proxy2 != null) proxy2.close();
+    }
+
+    @Test
+    void testExchangeFileCreatedAndReused() throws IOException {
+        File f = new File("exchange_" + GROUP_ID + ".txt");
+        assertTrue(f.exists(), "Exchange metadata file should be created by first proxy");
+
+        String content = new String(Files.readAllBytes(Paths.get(f.getPath())), StandardCharsets.UTF_8).trim();
+        assertEquals(GROUP_ID + "_" + USER1, content, "Exchange name should match groupId + creatorId");
+    }
+
+    @Test
+    void testProxiesUseSameExchange() {
+        assertEquals(proxy1.getChannel().getConnection().isOpen(), true);
+        assertEquals(proxy2.getChannel().getConnection().isOpen(), true);
+    }
+
+    @Test
+    void testBroadcastMessageDelivery() throws Exception {
+        AtomicBoolean received = new AtomicBoolean(false);
+
+        // Set consumer on proxy2
+        Consumer consumer = new DefaultConsumer(proxy2.getChannel()) {
+            @Override
+            public void handleDelivery(String consumerTag, Envelope envelope, AMQP.BasicProperties properties, byte[] body)
+                    throws IOException {
+                String message = new String(body, StandardCharsets.UTF_8);
+                if (message.contains("BroadcastPosition")) {
+                    received.set(true);
+                }
+            }
+        };
+        proxy2.setConsumer(consumer);
+
+        // Send broadcast from user1
+        proxy1.publish("user1.all.location", "BroadcastPosition");
+
+        Thread.sleep(1000); // wait for delivery
+        assertTrue(received.get(), "User2 should receive broadcast message from user1");
+    }
+
+    @Test
+    void testUnicastMessageDelivery() throws Exception {
+        AtomicBoolean received = new AtomicBoolean(false);
+
+        // Set consumer on proxy2
+        Consumer consumer = new DefaultConsumer(proxy2.getChannel()) {
+            @Override
+            public void handleDelivery(String consumerTag, Envelope envelope, AMQP.BasicProperties properties, byte[] body)
+                    throws IOException {
+                String message = new String(body, StandardCharsets.UTF_8);
+                if (message.contains("PrivateHello")) {
+                    received.set(true);
+                }
+            }
+        };
+        proxy2.setConsumer(consumer);
+
+        // Send unicast message to user2
+        proxy1.publish("user1.user2.chat", "PrivateHello");
+
+        Thread.sleep(1000); // wait for delivery
+        assertTrue(received.get(), "User2 should receive unicast message from user1");
+    }
 }

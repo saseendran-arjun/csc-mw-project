@@ -33,18 +33,14 @@ import java.net.ConnectException;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import com.rabbitmq.client.Consumer;
-import com.rabbitmq.client.AMQP;
+
 import com.rabbitmq.client.BuiltinExchangeType;
 import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.ConnectionFactory;
-import com.rabbitmq.client.DefaultConsumer;
-import com.rabbitmq.client.Envelope;
 
 import vlibtour.vlibtour_common.GPSPosition;
 import vlibtour.vlibtour_common.Position;
-
 import vlibtour.vlibtour_lobby_room_api.InAMQPPartException;
 
 /**
@@ -118,6 +114,7 @@ public class VLibTourGroupCommunicationSystemProxy {
 		if (userId == null || userId.isEmpty()) {
 			throw new IllegalArgumentException("userId cannot be null or empty");
 		}
+		
 		if (groupId == null || groupId.isEmpty()) {
 			throw new IllegalArgumentException("groupId cannot be null or empty");
 		}
@@ -141,46 +138,54 @@ public class VLibTourGroupCommunicationSystemProxy {
 	 * @throws TimeoutException if the broker takes too long to connect to
 	 */
 	private void initializeConnection() throws IOException, TimeoutException {
-		ConnectionFactory factory = new ConnectionFactory();
-		factory.setHost("localhost");
+    ConnectionFactory factory = new ConnectionFactory();
+    factory.setHost("localhost");
 
-		int retries = 0;
-		while (connection == null) {
-			try {
-				connection = factory.newConnection();
-			} catch (ConnectException ex) {
-				System.err.println("Something went wrong trying to connect to the broker. Trying again after "
-						+ WAIT_BEFORE_RETRYING + " seconds.");
-				try {
-					TimeUnit.SECONDS.sleep(WAIT_BEFORE_RETRYING);
-				} catch (InterruptedException e) {
-					Thread.currentThread().interrupt();
-					throw new IOException("Connection interrupted", e);
-				}
-				if (retries == MAX_RETRIES) {
-					System.err.println("No connection to the broker after " + MAX_RETRIES + " retries. Give up.");
-					throw new IOException("Failed to connect to RabbitMQ after " + MAX_RETRIES + " retries");
-				}
-				retries++;
-			}
-		}
+    int retries = 0;
+    while (connection == null) {
+        try {
+            connection = factory.newConnection();
+        } catch (ConnectException ex) {
+            System.err.println("Retrying connection...");
+            try {
+                TimeUnit.SECONDS.sleep(WAIT_BEFORE_RETRYING);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IOException("Connection interrupted", e);
+            }
+            if (retries == MAX_RETRIES) {
+                throw new IOException("Failed to connect to RabbitMQ after retries");
+            }
+            retries++;
+        }
+    }
 
-		channel = connection.createChannel();
-		channel.exchangeDeclare(exchangeName, BuiltinExchangeType.TOPIC);
+    channel = connection.createChannel();
 
-		// NEW: Create queue with auto-generated name
-		queueName = channel.queueDeclare().getQueue();
+    // === Determine or reuse exchange name ===
+    String metadataFile = "exchange_" + groupId + ".txt";
+    java.io.File file = new java.io.File(metadataFile);
+    if (file.exists()) {
+        // Read exchange name from file
+        exchangeName = new String(java.nio.file.Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8).trim();
+        System.out.println("[INFO] Reusing existing exchange: " + exchangeName);
+    } else {
+        // Create new exchange (this user is creator)
+        exchangeName = groupId + "_" + userId;
+        java.nio.file.Files.write(file.toPath(), exchangeName.getBytes(StandardCharsets.UTF_8));
+        System.out.println("[INFO] Created new exchange: " + exchangeName);
+    }
 
-		// NEW: Bind queue to exchange with routing patterns
-		channel.queueBind(queueName, exchangeName, "*.all.location");
-		channel.queueBind(queueName, exchangeName, "*." + userId + ".location");
-		channel.queueBind(queueName, exchangeName, "*.all.identity");
-		channel.queueBind(queueName, exchangeName, "*." + userId + ".identity");
+    channel.exchangeDeclare(exchangeName, BuiltinExchangeType.TOPIC);
 
-		System.out.println("[✓] Group communication proxy initialized");
-		System.out.println("    User: " + userId + ", Group: " + groupId);
-		System.out.println("    Exchange: " + exchangeName + ", Queue: " + queueName);
-	}
+    queueName = tourId + "_" + userId;
+
+    channel.queueBind(queueName, exchangeName, "*.all.*");
+    channel.queueBind(queueName, exchangeName, "*." + userId + ".*");
+
+    System.out.println("[✓] Proxy initialized for user: " + userId);
+}
+
 
 	/**
 	 * Sets up the consumer for receiving messages from the group communication
@@ -322,7 +327,7 @@ public class VLibTourGroupCommunicationSystemProxy {
 		return groupId;
 	}
 
-	Channel getChannel() {
+	public Channel getChannel() {
 		return channel;
 	}
 }
