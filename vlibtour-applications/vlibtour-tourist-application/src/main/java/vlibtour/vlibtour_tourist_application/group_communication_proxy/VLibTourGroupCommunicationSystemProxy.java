@@ -33,8 +33,7 @@ import java.net.ConnectException;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.function.Consumer;
-
+import com.rabbitmq.client.Consumer;
 import com.rabbitmq.client.AMQP;
 import com.rabbitmq.client.BuiltinExchangeType;
 import com.rabbitmq.client.Channel;
@@ -43,7 +42,9 @@ import com.rabbitmq.client.ConnectionFactory;
 import com.rabbitmq.client.DefaultConsumer;
 import com.rabbitmq.client.Envelope;
 
+import vlibtour.vlibtour_common.GPSPosition;
 import vlibtour.vlibtour_common.Position;
+
 import vlibtour.vlibtour_lobby_room_api.InAMQPPartException;
 
 /**
@@ -51,11 +52,6 @@ import vlibtour.vlibtour_lobby_room_api.InAMQPPartException;
  * Handles message publishing and consumption for tourist applications.
  */
 public class VLibTourGroupCommunicationSystemProxy {
-
-	/**
-	 * The name of the exchange for group communication.
-	 */
-	private String exchangeName;
 
 	/**
 	 * The number of connection retries.
@@ -66,6 +62,11 @@ public class VLibTourGroupCommunicationSystemProxy {
 	 * The waiting time between connection attempts.
 	 */
 	private static final long WAIT_BEFORE_RETRYING = 2;
+
+	/**
+	 * The name of the exchange for group communication.
+	 */
+	private String exchangeName;
 
 	/**
 	 * The connection to the RabbitMQ broker.
@@ -100,7 +101,6 @@ public class VLibTourGroupCommunicationSystemProxy {
 	/**
 	 * Functional interface for handling received positions.
 	 */
-	private Consumer<Position> positionConsumer;
 
 	/**
 	 * Constructs a group communication proxy.
@@ -129,10 +129,9 @@ public class VLibTourGroupCommunicationSystemProxy {
 		this.groupId = groupId;
 		this.tourId = tourId;
 
-		this.exchangeName = groupId + "_" + userId;
-		this.queueName = tourId + "_" + userId;
+		this.exchangeName = groupId;
 
-		initializeConnection(exchangeName);
+		initializeConnection();
 	}
 
 	/**
@@ -141,7 +140,7 @@ public class VLibTourGroupCommunicationSystemProxy {
 	 * @throws IOException      if there are communication problems
 	 * @throws TimeoutException if the broker takes too long to connect to
 	 */
-	private void initializeConnection(String exchangeName) throws IOException, TimeoutException {
+	private void initializeConnection() throws IOException, TimeoutException {
 		ConnectionFactory factory = new ConnectionFactory();
 		factory.setHost("localhost");
 
@@ -169,169 +168,130 @@ public class VLibTourGroupCommunicationSystemProxy {
 		channel = connection.createChannel();
 		channel.exchangeDeclare(exchangeName, BuiltinExchangeType.TOPIC);
 
-		System.out.println(" [x] Group communication proxy initialized for user: " + userId + ", group: " + groupId);
+		// NEW: Create queue with auto-generated name
+		queueName = channel.queueDeclare().getQueue();
+
+		// NEW: Bind queue to exchange with routing patterns
+		channel.queueBind(queueName, exchangeName, "*.all.location");
+		channel.queueBind(queueName, exchangeName, "*." + userId + ".location");
+		channel.queueBind(queueName, exchangeName, "*.all.identity");
+		channel.queueBind(queueName, exchangeName, "*." + userId + ".identity");
+
+		System.out.println("[✓] Group communication proxy initialized");
+		System.out.println("    User: " + userId + ", Group: " + groupId);
+		System.out.println("    Exchange: " + exchangeName + ", Queue: " + queueName);
 	}
 
 	/**
 	 * Sets up the consumer for receiving messages from the group communication
 	 * system.
 	 *
-	 * @param positionConsumer the consumer that will handle received positions
+	 * @param consumer the RabbitMQ consumer that will handle received messages
 	 * @throws IOException if there are communication problems
 	 */
-	public void setMessageConsumer(final Consumer<Position> positionConsumer) throws IOException {
-		this.positionConsumer = positionConsumer;
-
-		// Bind to receive all location messages
-		String locationBindingKey = "*.*.location";
-		channel.queueBind(queueName, exchangeName, locationBindingKey);
-
-		// Bind to receive all identity messages
-		String identityBindingKey = "*.*.identity";
-		channel.queueBind(queueName, exchangeName, identityBindingKey);
-
-		System.out.println(" [x] Consumer " + userId + " binds queue " + queueName + " to exchange "
-				+ exchangeName + " with routing keys: " + locationBindingKey + ", " + identityBindingKey);
-
-		// Set up the message consumer
-		com.rabbitmq.client.Consumer consumer = new DefaultConsumer(channel) {
-			@Override
-			public void handleDelivery(final String consumerTag, final Envelope envelope,
-					final AMQP.BasicProperties properties, final byte[] body) throws IOException {
-				String message = new String(body, StandardCharsets.UTF_8);
-				String routingKey = envelope.getRoutingKey();
-
-				System.out.println(" [x] " + userId + " received '" + routingKey + "':'" + message + "'");
-
-				// Handle different types of messages
-				if (routingKey.endsWith(".location")) {
-					handleLocationMessage(message, routingKey);
-				} else if (routingKey.endsWith(".identity")) {
-					handleIdentityMessage(message, routingKey);
-				}
-			}
-		};
-
+	public void setConsumer(final com.rabbitmq.client.Consumer consumer) throws IOException {
 		channel.basicConsume(queueName, true, consumer);
-		System.out.println(" [x] " + userId + " is waiting for group messages.");
+		System.out.println("[✓] " + userId + " started consuming messages");
 	}
 
 	/**
-	 * Handles location messages from other group members.
+	 * Convenience method: Publish current position to all group members.
+	 * KEPT: Makes it easier for tourist app to broadcast position.
 	 *
-	 * @param message    the received message
-	 * @param routingKey the routing key of the message
-	 */
-	private void handleLocationMessage(final String message, final String routingKey) {
-		try {
-			// Parse the position from the message
-			Position position = parsePositionFromMessage(message);
-
-			if (positionConsumer != null) {
-				positionConsumer.accept(position);
-			}
-		} catch (Exception e) {
-			System.err.println("Error handling location message: " + e.getMessage());
-		}
-	}
-
-	/**
-	 * Handles identity messages from other group members.
-	 *
-	 * @param message    the received message
-	 * @param routingKey the routing key of the message
-	 */
-	private void handleIdentityMessage(final String message, final String routingKey) {
-		// Handle identity messages (user joined/left, etc.)
-		System.out.println(" [x] Identity update for " + userId + ": " + message + " (from: " + routingKey + ")");
-	}
-
-	/**
-	 * Parses a Position object from the received message.
-	 * This implementation assumes message format: "positionName|latitude|longitude"
-	 *
-	 * @param message the message to parse
-	 * @return the parsed Position object
-	 */
-	private Position parsePositionFromMessage(final String message) {
-		try {
-			String[] parts = message.split("\\|");
-			if (parts.length >= 3) {
-				String name = parts[0];
-				double latitude = Double.parseDouble(parts[1]);
-				double longitude = Double.parseDouble(parts[2]);
-
-				// Create a new Position - adjust based on your actual Position class
-				// constructor
-				// This is a simplified example - you may need to adapt to your actual Position
-				// class
-				return new Position();
-			}
-		} catch (Exception e) {
-			System.err.println("Error parsing position message: " + e.getMessage());
-		}
-
-		// Return a default position if parsing fails
-		return new Position();
-	}
-
-	/**
-	 * Publishes the current position to the group.
-	 *
-	 * @param position the current position to publish
+	 * @param position the current position to broadcast
 	 * @throws IOException if there are communication problems
 	 */
 	public void publishPosition(final Position position) throws IOException {
-		String routingKey = userId + ".group.location";
+		// FIXED: Use .all. instead of .group.
+		String routingKey = userId + ".all.location";
 		String message = positionToMessage(position);
 
-		channel.basicPublish(exchangeName, routingKey, null, message.getBytes(StandardCharsets.UTF_8));
-		System.out.println(" [x] " + userId + " sent position '" + routingKey + "':'" + message + "'");
+		channel.basicPublish(exchangeName, routingKey, null,
+				message.getBytes(StandardCharsets.UTF_8));
+		System.out.println("[→] " + userId + " broadcasted position: " + position.getName());
 	}
 
 	/**
-	 * Converts a Position object to a string message.
+	 * Convenience method: Announce identity (joined/left).
+	 * KEPT: Useful for join/leave notifications.
 	 *
-	 * @param position the position to convert
-	 * @return the string representation of the position
+	 * @param action the action to announce (e.g., "joined", "left")
+	 * @throws IOException if there are communication problems
+	 */
+	public void publishIdentity(final String action) throws IOException {
+		String routingKey = userId + ".all.identity";
+		String message = userId + "|" + action;
+
+		channel.basicPublish(exchangeName, routingKey, null,
+				message.getBytes(StandardCharsets.UTF_8));
+		System.out.println("[→] " + userId + " sent identity: " + action);
+	}
+
+	/**
+	 * Generic publish method for any message type.
+	 * KEPT: Allows flexibility for future features.
+	 *
+	 * @param routingKey the routing key for the message
+	 * @param message    the message content to publish
+	 * @throws IOException if there are communication problems
+	 */
+	public void publish(final String routingKey, final String message) throws IOException {
+		channel.basicPublish(exchangeName, routingKey, null,
+				message.getBytes(StandardCharsets.UTF_8));
+		System.out.println("[→] " + userId + " sent: " + routingKey);
+	}
+
+	/**
+	 * Helper: Convert Position to string format "name|lat|lon".
+	 * KEPT: Standard format for position messages.
 	 */
 	private String positionToMessage(final Position position) {
-		// Convert position to string format: "name|lat|lon"
 		return position.getName() + "|" +
 				position.getGpsPosition().getLatitude() + "|" +
 				position.getGpsPosition().getLongitude();
 	}
 
 	/**
-	 * Publishes an identity message to the group.
+	 * Helper: Parse Position from message string.
+	 * USEFUL: Can be static and used by tourist app in handleDelivery.
 	 *
-	 * @param action the action (join, leave, etc.)
-	 * @throws IOException if there are communication problems
+	 * @param message the message string in format "name|latitude|longitude"
+	 * @return the parsed Position object, or null if parsing fails
 	 */
-	public void publishIdentity(final String action) throws IOException {
-		String routingKey = userId + ".group.identity";
-		String message = action;
+	public static Position parsePosition(final String message) {
+		try {
+			String[] parts = message.split("\\|");
+			if (parts.length >= 3) {
+				String name = parts[0];
+				double latitude = Double.parseDouble(parts[1]);
+				double longitude = Double.parseDouble(parts[2]);
+				// You'll need to create Position with proper constructor
+				GPSPosition gpsPosition = new GPSPosition(latitude, longitude);
+				// This is placeholder - adapt to your Position class
+				return new Position(name, gpsPosition);
 
-		channel.basicPublish(exchangeName, routingKey, null, message.getBytes(StandardCharsets.UTF_8));
-		System.out.println(" [x] " + userId + " sent identity '" + routingKey + "':'" + message + "'");
+			}
+		} catch (Exception e) {
+			System.err.println("Error parsing position: " + e.getMessage());
+		}
+		return null;
 	}
 
 	/**
-	 * Starts consuming messages from the group.
+	 * Start consumption (compatibility method).
 	 *
 	 * @throws IOException if there are communication problems
 	 */
-	public void startConsuming() throws IOException {
-		// Consumption is already set up in setMessageConsumer
-		// This method can be used for additional setup if needed
-		System.out.println(" [x] " + userId + " started consuming group messages.");
+	public void startConsumption() throws IOException {
+		// Already handled in setConsumer(), but kept for API compatibility
+		System.out.println("[✓] " + userId + " started consuming");
 	}
 
 	/**
-	 * Closes the channel and connection with the broker.
+	 * Close connection.
 	 *
 	 * @throws IOException      if there are communication problems
-	 * @throws TimeoutException if the broker takes too long to respond
+	 * @throws TimeoutException if closing takes too long
 	 */
 	public void close() throws IOException, TimeoutException {
 		if (channel != null && channel.isOpen()) {
@@ -340,9 +300,10 @@ public class VLibTourGroupCommunicationSystemProxy {
 		if (connection != null && connection.isOpen()) {
 			connection.close();
 		}
-		System.out.println(" [x] " + userId + " group communication proxy closed.");
+		System.out.println("[✓] " + userId + " disconnected from group communication");
 	}
 
+	// Getters
 	/**
 	 * Gets the user identifier.
 	 *
@@ -359,5 +320,9 @@ public class VLibTourGroupCommunicationSystemProxy {
 	 */
 	public String getGcsId() {
 		return groupId;
+	}
+
+	Channel getChannel() {
+		return channel;
 	}
 }
