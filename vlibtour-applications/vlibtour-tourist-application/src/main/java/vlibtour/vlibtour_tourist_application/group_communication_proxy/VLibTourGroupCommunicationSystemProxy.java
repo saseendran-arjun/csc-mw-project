@@ -29,9 +29,7 @@ package vlibtour.vlibtour_tourist_application.group_communication_proxy;
  */
 
 import java.io.IOException;
-import java.net.ConnectException;
 import java.nio.charset.StandardCharsets;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import com.rabbitmq.client.BuiltinExchangeType;
@@ -42,6 +40,7 @@ import com.rabbitmq.client.ConnectionFactory;
 import vlibtour.vlibtour_common.GPSPosition;
 import vlibtour.vlibtour_common.Position;
 import vlibtour.vlibtour_lobby_room_api.InAMQPPartException;
+import vlibtour.vlibtour_tourist_application.lobby_room_proxy.VLibTourLobbyRoomProxy;
 
 /**
  * Proxy for the group communication system using RabbitMQ.
@@ -126,65 +125,80 @@ public class VLibTourGroupCommunicationSystemProxy {
 		this.groupId = groupId;
 		this.tourId = tourId;
 
-		this.exchangeName = groupId;
+		// this.exchangeName = groupId;
 
 		initializeConnection();
 	}
 
 	/**
-	 * Initializes the connection to RabbitMQ.
+	 * Initializes the connection to RabbitMQ using the URI provided
+	 * by the Lobby Room Proxy (instead of hardcoded parameters).
 	 *
 	 * @throws IOException      if there are communication problems
 	 * @throws TimeoutException if the broker takes too long to connect to
 	 */
 	private void initializeConnection() throws IOException, TimeoutException {
-    ConnectionFactory factory = new ConnectionFactory();
-    factory.setHost("localhost");
+			int retries = 0;
 
-    int retries = 0;
-    while (connection == null) {
-        try {
-            connection = factory.newConnection();
-        } catch (ConnectException ex) {
-            System.err.println("Retrying connection...");
-            try {
-                TimeUnit.SECONDS.sleep(WAIT_BEFORE_RETRYING);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new IOException("Connection interrupted", e);
-            }
-            if (retries == MAX_RETRIES) {
-                throw new IOException("Failed to connect to RabbitMQ after retries");
-            }
-            retries++;
-        }
-    }
+			// The URI should have been obtained previously from the Lobby Room Proxy
+			// Example: amqp://userId:password@hostname:port/vhost
+			String uri = getConnectionUriFromLobbyRoom();
 
-    channel = connection.createChannel();
+			while (connection == null && retries < MAX_RETRIES) {
+					try {
+							ConnectionFactory factory = new ConnectionFactory();
+							factory.setUri(uri);
 
-    // === Determine or reuse exchange name ===
-    String metadataFile = "exchange_" + groupId + ".txt";
-    java.io.File file = new java.io.File(metadataFile);
-    if (file.exists()) {
-        // Read exchange name from file
-        exchangeName = new String(java.nio.file.Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8).trim();
-        System.out.println("[INFO] Reusing existing exchange: " + exchangeName);
-    } else {
-        // Create new exchange (this user is creator)
-        exchangeName = groupId + "_" + userId;
-        java.nio.file.Files.write(file.toPath(), exchangeName.getBytes(StandardCharsets.UTF_8));
-        System.out.println("[INFO] Created new exchange: " + exchangeName);
-    }
+							connection = factory.newConnection();
+							channel = connection.createChannel();
 
-    channel.exchangeDeclare(exchangeName, BuiltinExchangeType.TOPIC);
+							System.out.println("[INFO] Connection and channel successfully initialized using URI: " + uri);
+					} catch (Exception e) {
+							retries++;
+							System.err.println("[WARN] Failed to initialize RabbitMQ connection (attempt "
+											+ retries + "): " + e.getMessage());
+							if (retries < MAX_RETRIES) {
+									try {
+											Thread.sleep(WAIT_BEFORE_RETRYING * 1000);
+									} catch (InterruptedException ignored) {}
+							} else {
+									throw new IOException("Exceeded maximum connection retries to RabbitMQ.", e);
+							}
+					}
+			}
 
-    queueName = tourId + "_" + userId;
+			// === Determine or reuse exchange name ===
+			String metadataFile = "exchange_" + groupId + ".txt";
+			java.io.File file = new java.io.File(metadataFile);
+			if (file.exists()) {
+					exchangeName = new String(java.nio.file.Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8).trim();
+					System.out.println("[INFO] Reusing existing exchange: " + exchangeName);
+			} else {
+					exchangeName = groupId + "_" + userId;
+					java.nio.file.Files.write(file.toPath(), exchangeName.getBytes(StandardCharsets.UTF_8));
+					System.out.println("[INFO] Created new exchange: " + exchangeName);
+			}
 
-    channel.queueBind(queueName, exchangeName, "*.all.*");
-    channel.queueBind(queueName, exchangeName, "*." + userId + ".*");
+			channel.exchangeDeclare(exchangeName, BuiltinExchangeType.TOPIC);
 
-    System.out.println("[✓] Proxy initialized for user: " + userId);
-}
+			queueName = tourId + "_" + userId;
+
+			channel.queueBind(queueName, exchangeName, "*.all.location");
+			channel.queueBind(queueName, exchangeName, "*." + userId + ".location");
+			channel.queueBind(queueName, exchangeName, "*.all.identity");
+			channel.queueBind(queueName, exchangeName, "*." + userId + ".identity");
+			channel.queueBind(queueName, exchangeName, "*.all.poi");
+			channel.queueBind(queueName, exchangeName, "*.all.completed");
+	}
+
+	/**
+	 * This helper method simulates retrieving the connection URI from the
+	 * Lobby Room Proxy (the real system would call createGroupAndJoinIt()).
+	 */
+	private String getConnectionUriFromLobbyRoom() {
+			VLibTourLobbyRoomProxy lobby = new VLibTourLobbyRoomProxy();
+			return lobby.createGroupAndJoinIt(userId, "password123", groupId);
+	}
 
 
 	/**
