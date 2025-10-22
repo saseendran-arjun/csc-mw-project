@@ -191,13 +191,32 @@ public class VLibTourVisitTouristApplication {
         // instantiate the group communication proxy, which opens a connection, a
         // channel and create an exchange, a queue, etc.
         // groupCommProxy = xxx
-        try {
-            String groupId = gcsId.split(VLibTourLobbyService.GROUP_TOUR_USER_DELIMITER)[1];
-            groupCommProxy = new VLibTourGroupCommunicationSystemProxy(userId, groupId, tourId);
+        // Call lobby room to get AMQP connection info
+// Extract groupId from gcsId
+String groupId = gcsId.split(VLibTourLobbyService.GROUP_TOUR_USER_DELIMITER)[1];
+
+// Create group communication proxy (no lobby room needed yet)
+try {
+    groupCommProxy = new VLibTourGroupCommunicationSystemProxy(
+        groupId,
+        tourId,
+        userId
+    );
             System.out.println("[✓] Group communication proxy created for " + userId);
         } catch (Exception e) {
             System.err.println("[✗] Failed to create group comm proxy: " + e.getMessage());
             throw new IOException("Failed to initialize group communication: " + e.getMessage(), e);
+        }
+
+        // Bind queue to routing patterns (application decides patterns)
+        try {
+            // Based on diagram: *.all.# and *.tourId_userId.#
+            groupCommProxy.bindQueue("*.all.#");
+            groupCommProxy.bindQueue("*." + tourId + "_" + userId + ".#");
+            System.out.println("[✓] Queue bindings configured");
+        } catch (IOException e) {
+            System.err.println("[✗] Failed to configure bindings: " + e.getMessage());
+            throw e;
         }
         // TODO GROUPCOMM
         // set the consumer of RabbitMQ messages of the group communication system (via
@@ -209,9 +228,10 @@ public class VLibTourVisitTouristApplication {
         // (Please, do not implement all these parts in the handleDelivery
         // method of the anonymous class, but create instance methods!)
         // - set the consumer, etc.
+        // Set consumer (does NOT start consuming yet)
         try {
-            // Create consumer with inline message handling
-            com.rabbitmq.client.DefaultConsumer consumer = new com.rabbitmq.client.DefaultConsumer(null) {
+            com.rabbitmq.client.DefaultConsumer consumer = new com.rabbitmq.client.DefaultConsumer(
+                    groupCommProxy.getChannel()) {
                 @Override
                 public void handleDelivery(String consumerTag, com.rabbitmq.client.Envelope envelope,
                         com.rabbitmq.client.AMQP.BasicProperties properties, byte[] body) {
@@ -219,13 +239,15 @@ public class VLibTourVisitTouristApplication {
                         String message = new String(body, java.nio.charset.StandardCharsets.UTF_8);
                         String routingKey = envelope.getRoutingKey();
 
-                        System.out.println("[←] " + userId + " received: " + routingKey);
-
-                        // Parse and handle position messages
+                        // Route messages - use outer class reference
                         if (routingKey.endsWith(".location")) {
-                            handleLocationUpdate(routingKey, message);
+                            VLibTourVisitTouristApplication.this.handleLocationUpdate(routingKey, message); // ✅
                         } else if (routingKey.endsWith(".identity")) {
-                            handleIdentityUpdate(routingKey, message);
+                            VLibTourVisitTouristApplication.this.handleIdentityUpdate(routingKey, message); // ✅
+                        } else if (routingKey.endsWith(".poi")) {
+                            VLibTourVisitTouristApplication.this.handlePOIArrival(routingKey, message); // ✅
+                        } else if (routingKey.endsWith(".completed")) {
+                            VLibTourVisitTouristApplication.this.handleCompletion(routingKey, message); // ✅
                         }
                     } catch (Exception e) {
                         System.err.println("[✗] Error handling message: " + e.getMessage());
@@ -234,7 +256,12 @@ public class VLibTourVisitTouristApplication {
             };
 
             groupCommProxy.setConsumer(consumer);
-            System.out.println("[✓] Consumer set up for " + userId);
+            System.out.println("[✓] Consumer registered for " + userId);
+
+            // Explicitly start consumption (separate from setConsumer)
+            groupCommProxy.startConsumption();
+            System.out.println("[✓] Started consuming messages for " + userId);
+
         } catch (IOException e) {
             System.err.println("[✗] Failed to set up consumer: " + e.getMessage());
             throw new IOException("Failed to set up message consumer: " + e.getMessage(), e);
@@ -322,9 +349,12 @@ public class VLibTourVisitTouristApplication {
         @SuppressWarnings("unused")
         final VLibTourVisitTouristApplication client = new VLibTourVisitTouristApplication(tourId, gcsId, userId,
                 isInitiator);
+        // Broadcast that we joined
         try {
             if (client.groupCommProxy != null) {
-                client.groupCommProxy.publishIdentity("joined");
+                String routingKey = userId + ".all.identity";
+                String message = userId + "|joined";
+                client.groupCommProxy.publish(routingKey, message);
             }
         } catch (IOException e) {
             System.err.println("[✗] Failed to publish join message: " + e.getMessage());
@@ -393,9 +423,12 @@ public class VLibTourVisitTouristApplication {
                 VLIBTOUR.info("{}", () -> userId + " at position: " + positionForLog.getName());
 
                 // Broadcast current position to group
+                // Broadcast current position to group
                 try {
                     if (client.groupCommProxy != null) {
-                        client.groupCommProxy.publishPosition(currentPosition);
+                        String routingKey = userId + ".all.location";
+                        String message = client.formatPositionMessage(currentPosition);
+                        client.groupCommProxy.publish(routingKey, message);
                     }
                 } catch (IOException e) {
                     System.err.println("[✗] Failed to broadcast position: " + e.getMessage());
@@ -451,7 +484,7 @@ public class VLibTourVisitTouristApplication {
             }
 
             // Parse the position
-            Position position = VLibTourGroupCommunicationSystemProxy.parsePosition(message);
+            Position position = parsePositionMessage(message);
             if (position == null) {
                 System.err.println("[✗] Failed to parse position from: " + message);
                 return;
@@ -512,6 +545,66 @@ public class VLibTourVisitTouristApplication {
             }
         } catch (Exception e) {
             System.err.println("[✗] Error handling identity: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Parses a position message.
+     * Format: "name|latitude|longitude"
+     * This logic belongs in the application, not the proxy.
+     */
+    private Position parsePositionMessage(String message) {
+        try {
+            String[] parts = message.split("\\|");
+            if (parts.length >= 3) {
+                String name = parts[0];
+                double latitude = Double.parseDouble(parts[1]);
+                double longitude = Double.parseDouble(parts[2]);
+
+                vlibtour.vlibtour_common.GPSPosition gpsPosition = new vlibtour.vlibtour_common.GPSPosition(latitude,
+                        longitude);
+                return new Position(name, gpsPosition);
+            }
+        } catch (Exception e) {
+            System.err.println("[✗] Error parsing position: " + e.getMessage());
+        }
+        return null;
+    }
+
+    /**
+     * Formats a position as a message string.
+     * Format: "name|latitude|longitude"
+     */
+    private String formatPositionMessage(Position position) {
+        return position.getName() + "|" +
+                position.getGpsPosition().getLatitude() + "|" +
+                position.getGpsPosition().getLongitude();
+    }
+    private void handlePOIArrival(String routingKey, String message) {
+        try {
+            String sender = routingKey.split("\\.")[0];
+            if (sender.equals(this.userId)) {
+                return;
+            }
+            String[] parts = message.split("\\|");
+            if (parts.length >= 3) {
+                String poiName = parts[2];
+                System.out.println("[ℹ] " + sender + " arrived at " + poiName);
+            }
+        } catch (Exception e) {
+            System.err.println("[✗] Error handling POI arrival: " + e.getMessage());
+        }
+    }
+    
+    private void handleCompletion(String routingKey, String message) {
+        try {
+            String sender = routingKey.split("\\.")[0];
+            if (sender.equals(this.userId)) {
+                return;
+            }
+            System.out.println("[ℹ] " + sender + " completed the tour");
+        } catch (Exception e) {
+            System.err.println("[✗] Error handling completion: " + e.getMessage());
         }
     }
 

@@ -29,44 +29,31 @@ package vlibtour.vlibtour_tourist_application.group_communication_proxy;
  */
 
 import java.io.IOException;
-import java.net.ConnectException;
 import java.nio.charset.StandardCharsets;
-import java.util.concurrent.TimeUnit;
+import java.util.List;
 import java.util.concurrent.TimeoutException;
-import com.rabbitmq.client.Consumer;
-import com.rabbitmq.client.AMQP;
+
 import com.rabbitmq.client.BuiltinExchangeType;
 import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.ConnectionFactory;
-import com.rabbitmq.client.DefaultConsumer;
-import com.rabbitmq.client.Envelope;
-
-import vlibtour.vlibtour_common.GPSPosition;
-import vlibtour.vlibtour_common.Position;
+import com.rabbitmq.client.Consumer;
 
 import vlibtour.vlibtour_lobby_room_api.InAMQPPartException;
 
 /**
- * Proxy for the group communication system using RabbitMQ.
- * Handles message publishing and consumption for tourist applications.
+ * Pure AMQP proxy for the VLibTour Group Communication System.
+ * All application logic belongs in VLibTourVisitTouristApplication.
+ * 
+ * @author Denis Conan
  */
 public class VLibTourGroupCommunicationSystemProxy {
 
 	/**
-	 * The number of connection retries.
-	 */
-	private static final int MAX_RETRIES = 30;
-
-	/**
-	 * The waiting time between connection attempts.
-	 */
-	private static final long WAIT_BEFORE_RETRYING = 2;
-
-	/**
 	 * The name of the exchange for group communication.
+	 * This comes from the lobby room (e.g., "Dalton_Avrel").
 	 */
-	private String exchangeName;
+	private final String exchangeName;
 
 	/**
 	 * The connection to the RabbitMQ broker.
@@ -80,215 +67,182 @@ public class VLibTourGroupCommunicationSystemProxy {
 
 	/**
 	 * The name of the queue for this consumer.
+	 * Format: tourId_userId (e.g., "ParisBigTour_Avrel")
 	 */
 	private String queueName;
 
 	/**
-	 * The user identifier of this tourist application.
+	 * The consumer set by the application.
 	 */
-	private final String userId;
-
-	/**
-	 * The group communication system identifier.
-	 */
-	private final String groupId;
-
-	/**
-	 * The tour identifier.
-	 */
-	private final String tourId;
-
-	/**
-	 * Functional interface for handling received positions.
-	 */
+	private Consumer consumer;
 
 	/**
 	 * Constructs a group communication proxy.
+	 * 
+	 * The application must first:
+	 * 1. Create VLibTourLobbyRoomProxy
+	 * 2. Call createGroupAndJoinIt() or joinGroup()
+	 * 3. Get GCSInfo (containing exchangeName and URI)
+	 * 4. Pass that info to this constructor
+	 * 
+	 * Then this proxy:
+	 * 1. Connects to RabbitMQ using the URI
+	 * 2. Declares the exchange (idempotent operation)
+	 * 3. Declares a queue with name: tourId_userId
+	 * 
+	 * Application must then:
+	 * 1. Call bindQueue() for each routing pattern
+	 * 2. Call setConsumer() with a DefaultConsumer
+	 * 3. Call startConsumption() when ready
 	 *
-	 * @param userId  the user identifier
-	 * @param tourId  the tour identifier
-	 * @param groupId the group communication system identifier
+	 * @param groupId the group identifier (e.g., "Dalton")
+	 * @param tourId  the tour identifier (e.g., "ParisBigTour")
+	 * @param userId  the user identifier (e.g., "Avrel")
 	 * @throws InAMQPPartException if there's a problem in the AMQP part
 	 * @throws IOException         if there are communication problems
 	 * @throws TimeoutException    if the broker takes too long to connect to
 	 */
-	public VLibTourGroupCommunicationSystemProxy(final String userId, final String groupId, final String tourId)
+	public VLibTourGroupCommunicationSystemProxy(
+			final String groupId,
+			final String tourId,
+			final String userId)
 			throws InAMQPPartException, IOException, TimeoutException {
 
-		if (userId == null || userId.isEmpty()) {
-			throw new IllegalArgumentException("userId cannot be null or empty");
-		}
 		if (groupId == null || groupId.isEmpty()) {
 			throw new IllegalArgumentException("groupId cannot be null or empty");
 		}
 		if (tourId == null || tourId.isEmpty()) {
 			throw new IllegalArgumentException("tourId cannot be null or empty");
 		}
+		if (userId == null || userId.isEmpty()) {
+			throw new IllegalArgumentException("userId cannot be null or empty");
+		}
 
-		this.userId = userId;
-		this.groupId = groupId;
-		this.tourId = tourId;
+		this.exchangeName = groupId + "_" + userId;
 
-		this.exchangeName = groupId;
+		this.queueName = tourId + "_" + userId;
 
 		initializeConnection();
 	}
 
 	/**
-	 * Initializes the connection to RabbitMQ.
+	 * Initializes the connection to RabbitMQ using the URI from lobby room.
 	 *
+	 * @param uri the RabbitMQ connection URI
 	 * @throws IOException      if there are communication problems
 	 * @throws TimeoutException if the broker takes too long to connect to
 	 */
 	private void initializeConnection() throws IOException, TimeoutException {
-		ConnectionFactory factory = new ConnectionFactory();
-		factory.setHost("localhost");
-
-		int retries = 0;
-		while (connection == null) {
-			try {
-				connection = factory.newConnection();
-			} catch (ConnectException ex) {
-				System.err.println("Something went wrong trying to connect to the broker. Trying again after "
-						+ WAIT_BEFORE_RETRYING + " seconds.");
-				try {
-					TimeUnit.SECONDS.sleep(WAIT_BEFORE_RETRYING);
-				} catch (InterruptedException e) {
-					Thread.currentThread().interrupt();
-					throw new IOException("Connection interrupted", e);
-				}
-				if (retries == MAX_RETRIES) {
-					System.err.println("No connection to the broker after " + MAX_RETRIES + " retries. Give up.");
-					throw new IOException("Failed to connect to RabbitMQ after " + MAX_RETRIES + " retries");
-				}
-				retries++;
-			}
-		}
-
-		channel = connection.createChannel();
-		channel.exchangeDeclare(exchangeName, BuiltinExchangeType.TOPIC);
-
-		// NEW: Create queue with auto-generated name
-		queueName = channel.queueDeclare().getQueue();
-
-		// NEW: Bind queue to exchange with routing patterns
-		channel.queueBind(queueName, exchangeName, "*.all.location");
-		channel.queueBind(queueName, exchangeName, "*." + userId + ".location");
-		channel.queueBind(queueName, exchangeName, "*.all.identity");
-		channel.queueBind(queueName, exchangeName, "*." + userId + ".identity");
-
-		System.out.println("[✓] Group communication proxy initialized");
-		System.out.println("    User: " + userId + ", Group: " + groupId);
-		System.out.println("    Exchange: " + exchangeName + ", Queue: " + queueName);
-	}
-
-	/**
-	 * Sets up the consumer for receiving messages from the group communication
-	 * system.
-	 *
-	 * @param consumer the RabbitMQ consumer that will handle received messages
-	 * @throws IOException if there are communication problems
-	 */
-	public void setConsumer(final com.rabbitmq.client.Consumer consumer) throws IOException {
-		channel.basicConsume(queueName, true, consumer);
-		System.out.println("[✓] " + userId + " started consuming messages");
-	}
-
-	/**
-	 * Convenience method: Publish current position to all group members.
-	 * KEPT: Makes it easier for tourist app to broadcast position.
-	 *
-	 * @param position the current position to broadcast
-	 * @throws IOException if there are communication problems
-	 */
-	public void publishPosition(final Position position) throws IOException {
-		// FIXED: Use .all. instead of .group.
-		String routingKey = userId + ".all.location";
-		String message = positionToMessage(position);
-
-		channel.basicPublish(exchangeName, routingKey, null,
-				message.getBytes(StandardCharsets.UTF_8));
-		System.out.println("[→] " + userId + " broadcasted position: " + position.getName());
-	}
-
-	/**
-	 * Convenience method: Announce identity (joined/left).
-	 * KEPT: Useful for join/leave notifications.
-	 *
-	 * @param action the action to announce (e.g., "joined", "left")
-	 * @throws IOException if there are communication problems
-	 */
-	public void publishIdentity(final String action) throws IOException {
-		String routingKey = userId + ".all.identity";
-		String message = userId + "|" + action;
-
-		channel.basicPublish(exchangeName, routingKey, null,
-				message.getBytes(StandardCharsets.UTF_8));
-		System.out.println("[→] " + userId + " sent identity: " + action);
-	}
-
-	/**
-	 * Generic publish method for any message type.
-	 * KEPT: Allows flexibility for future features.
-	 *
-	 * @param routingKey the routing key for the message
-	 * @param message    the message content to publish
-	 * @throws IOException if there are communication problems
-	 */
-	public void publish(final String routingKey, final String message) throws IOException {
-		channel.basicPublish(exchangeName, routingKey, null,
-				message.getBytes(StandardCharsets.UTF_8));
-		System.out.println("[→] " + userId + " sent: " + routingKey);
-	}
-
-	/**
-	 * Helper: Convert Position to string format "name|lat|lon".
-	 * KEPT: Standard format for position messages.
-	 */
-	private String positionToMessage(final Position position) {
-		return position.getName() + "|" +
-				position.getGpsPosition().getLatitude() + "|" +
-				position.getGpsPosition().getLongitude();
-	}
-
-	/**
-	 * Helper: Parse Position from message string.
-	 * USEFUL: Can be static and used by tourist app in handleDelivery.
-	 *
-	 * @param message the message string in format "name|latitude|longitude"
-	 * @return the parsed Position object, or null if parsing fails
-	 */
-	public static Position parsePosition(final String message) {
 		try {
-			String[] parts = message.split("\\|");
-			if (parts.length >= 3) {
-				String name = parts[0];
-				double latitude = Double.parseDouble(parts[1]);
-				double longitude = Double.parseDouble(parts[2]);
-				// You'll need to create Position with proper constructor
-				GPSPosition gpsPosition = new GPSPosition(latitude, longitude);
-				// This is placeholder - adapt to your Position class
-				return new Position(name, gpsPosition);
+			ConnectionFactory factory = new ConnectionFactory();
+			factory.setHost("localhost");
 
-			}
+			connection = factory.newConnection();
+			channel = connection.createChannel();
+
+			// Declare exchange (idempotent - if exists, nothing happens)
+			channel.exchangeDeclare(exchangeName, BuiltinExchangeType.TOPIC);
+
+			// Declare queue with specific name (not auto-generated)
+			channel.queueDeclare(queueName, false, false, false, null);
+
+			System.out.println("[✓] AMQP connection established");
+			System.out.println("    Exchange: " + exchangeName);
+			System.out.println("    Queue: " + queueName);
+
 		} catch (Exception e) {
-			System.err.println("Error parsing position: " + e.getMessage());
+			throw new IOException("Failed to connect to RabbitMQ: " + e.getMessage(), e);
 		}
-		return null;
 	}
 
 	/**
-	 * Start consumption (compatibility method).
+	 * Binds the queue to the exchange with the specified routing pattern.
+	 * 
+	 * Based on diagram, typical patterns are:
+	 * - "*.all.#" - receive all broadcasts
+	 * - "*.tourId_userId.#" - receive messages addressed to this user
+	 *
+	 * @param bindingKey the routing pattern to bind
+	 * @throws IOException if there are communication problems
+	 */
+	public void bindQueue(final String bindingKey) throws IOException {
+		if (channel == null || queueName == null) {
+			throw new IllegalStateException("Connection not initialized");
+		}
+
+		channel.queueBind(queueName, exchangeName, bindingKey);
+		System.out.println("[✓] Queue bound to pattern: " + bindingKey);
+	}
+
+	/**
+	 * Binds the queue to multiple routing patterns.
+	 *
+	 * @param bindingKeys list of routing patterns to bind
+	 * @throws IOException if there are communication problems
+	 */
+	public void bindQueue(final List<String> bindingKeys) throws IOException {
+		for (String bindingKey : bindingKeys) {
+			bindQueue(bindingKey);
+		}
+	}
+
+	/**
+	 * Sets the consumer - does NOT start consuming yet.
+	 *
+	 * @param consumer the RabbitMQ consumer (created by application)
+	 */
+	public void setConsumer(final Consumer consumer) {
+		if (this.consumer != null) {
+			throw new IllegalStateException("Consumer already set");
+		}
+		this.consumer = consumer;
+		System.out.println("[✓] Consumer registered");
+	}
+
+	/**
+	 * Explicitly starts consumption.
+	 * Must be called AFTER setConsumer() and bindings are complete.
 	 *
 	 * @throws IOException if there are communication problems
 	 */
 	public void startConsumption() throws IOException {
-		// Already handled in setConsumer(), but kept for API compatibility
-		System.out.println("[✓] " + userId + " started consuming");
+		if (consumer == null) {
+			throw new IllegalStateException("Consumer must be set before starting consumption");
+		}
+		if (channel == null) {
+			throw new IllegalStateException("Connection not initialized");
+		}
+
+		channel.basicConsume(queueName, true, consumer);
+		System.out.println("[✓] Started consuming messages");
 	}
 
 	/**
-	 * Close connection.
+	 * Generic publish method.
+	 * Routing key format from diagram: source.addressee.msgType
+	 * 
+	 * Examples:
+	 * - "Avrel.all.location" - broadcast position to all
+	 * - "Avrel.ParisBigTour_Joe.location" - send position to Joe
+	 *
+	 * @param routingKey the routing key
+	 * @param message    the message content
+	 * @throws IOException if there are communication problems
+	 */
+	public void publish(final String routingKey, final String message) throws IOException {
+		if (channel == null) {
+			throw new IllegalStateException("Connection not initialized");
+		}
+
+		channel.basicPublish(
+				exchangeName,
+				routingKey,
+				null,
+				message.getBytes(StandardCharsets.UTF_8));
+	}
+
+	/**
+	 * Closes the connection to RabbitMQ.
 	 *
 	 * @throws IOException      if there are communication problems
 	 * @throws TimeoutException if closing takes too long
@@ -300,29 +254,33 @@ public class VLibTourGroupCommunicationSystemProxy {
 		if (connection != null && connection.isOpen()) {
 			connection.close();
 		}
-		System.out.println("[✓] " + userId + " disconnected from group communication");
-	}
-
-	// Getters
-	/**
-	 * Gets the user identifier.
-	 *
-	 * @return the user identifier
-	 */
-	public String getUserId() {
-		return userId;
+		System.out.println("[✓] AMQP connection closed");
 	}
 
 	/**
-	 * Gets the group communication system identifier.
+	 * Gets the queue name.
 	 *
-	 * @return the GCS identifier
+	 * @return the queue name
 	 */
-	public String getGcsId() {
-		return groupId;
+	public String getQueueName() {
+		return queueName;
 	}
 
-	Channel getChannel() {
+	/**
+	 * Gets the exchange name.
+	 *
+	 * @return the exchange name
+	 */
+	public String getExchangeName() {
+		return exchangeName;
+	}
+
+	/**
+	 * Gets the channel (needed for DefaultConsumer).
+	 *
+	 * @return the channel
+	 */
+	public Channel getChannel() {
 		return channel;
 	}
 }
