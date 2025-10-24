@@ -95,34 +95,33 @@ public class VLibTourGroupCommunicationSystemProxy {
 	 * 2. Call setConsumer() with a DefaultConsumer
 	 * 3. Call startConsumption() when ready
 	 *
-	 * @param groupId the group identifier (e.g., "Dalton")
-	 * @param tourId  the tour identifier (e.g., "ParisBigTour")
-	 * @param userId  the user identifier (e.g., "Avrel")
+	 * @param uri    the RabbitMQ connection URI with authentication
+	 *               (e.g., "amqp://Avrel:pass123@localhost:5672/Dalton")
+	 * @param tourId the tour identifier (e.g., "ParisBigTour")
+	 * @param userId the user identifier (e.g., "Avrel")
 	 * @throws InAMQPPartException if there's a problem in the AMQP part
 	 * @throws IOException         if there are communication problems
 	 * @throws TimeoutException    if the broker takes too long to connect to
 	 */
 	public VLibTourGroupCommunicationSystemProxy(
-			final String groupId,
+			final String uri,
 			final String tourId,
 			final String userId)
 			throws InAMQPPartException, IOException, TimeoutException {
 
-		if (groupId == null || groupId.isEmpty()) {
-			throw new IllegalArgumentException("groupId cannot be null or empty");
+		if (uri == null || uri.isEmpty()) {
+			throw new IllegalArgumentException("uri cannot be null or empty");
 		}
 		if (tourId == null || tourId.isEmpty()) {
-			throw new IllegalArgumentException("tourId cannot be null or empty");
+			throw new IllegalArgumentException("exchangeName cannot be null or empty");
 		}
 		if (userId == null || userId.isEmpty()) {
-			throw new IllegalArgumentException("userId cannot be null or empty");
+			throw new IllegalArgumentException("queueName cannot be null or empty");
 		}
+		this.exchangeName = tourId;
+		this.queueName = userId;
 
-		this.exchangeName = groupId + "_" + userId;
-
-		this.queueName = tourId + "_" + userId;
-
-		initializeConnection();
+		initializeConnection(uri);
 	}
 
 	/**
@@ -132,21 +131,21 @@ public class VLibTourGroupCommunicationSystemProxy {
 	 * @throws IOException      if there are communication problems
 	 * @throws TimeoutException if the broker takes too long to connect to
 	 */
-	private void initializeConnection() throws IOException, TimeoutException {
+	private void initializeConnection(String uri) throws IOException, TimeoutException {
 		try {
 			ConnectionFactory factory = new ConnectionFactory();
-			factory.setHost("localhost");
+			factory.setUri(uri); // This sets host, port, vhost, username, password
 
 			connection = factory.newConnection();
 			channel = connection.createChannel();
 
-			// Declare exchange (idempotent - if exists, nothing happens)
+			// Declare exchange (in the virtual host)
 			channel.exchangeDeclare(exchangeName, BuiltinExchangeType.TOPIC);
 
-			// Declare queue with specific name (not auto-generated)
+			// Declare queue (in the virtual host)
 			channel.queueDeclare(queueName, false, false, false, null);
 
-			System.out.println("[✓] AMQP connection established");
+			System.out.println("[✓] AMQP connection established with authentication");
 			System.out.println("    Exchange: " + exchangeName);
 			System.out.println("    Queue: " + queueName);
 

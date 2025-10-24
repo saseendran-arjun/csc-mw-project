@@ -192,16 +192,23 @@ public class VLibTourVisitTouristApplication {
         // channel and create an exchange, a queue, etc.
         // groupCommProxy = xxx
         // Call lobby room to get AMQP connection info
-// Extract groupId from gcsId
-String groupId = gcsId.split(VLibTourLobbyService.GROUP_TOUR_USER_DELIMITER)[1];
+        // Extract groupId from gcsId
+        
+        String groupId = gcsId.split(VLibTourLobbyService.GROUP_TOUR_USER_DELIMITER)[1];
 
-// Create group communication proxy (no lobby room needed yet)
-try {
-    groupCommProxy = new VLibTourGroupCommunicationSystemProxy(
-        groupId,
-        tourId,
-        userId
-    );
+        // TEMPORARY: Build URI manually (will be provided by lobby room later)
+        // URI format: amqp://userName:password@hostName:portNumber/virtualHost
+        String password = "password123"; // Temporary hardcoded password
+        String uri = "amqp://" + userId + ":" + password + "@localhost:5672/" + groupId;
+
+        System.out.println("[INFO] Connecting to vhost: " + groupId + " as user: " + userId);
+
+        // Create group communication proxy (no lobby room needed yet)
+        try {
+            groupCommProxy = new VLibTourGroupCommunicationSystemProxy(
+                    uri,
+                    tourId,
+                    userId);
             System.out.println("[✓] Group communication proxy created for " + userId);
         } catch (Exception e) {
             System.err.println("[✗] Failed to create group comm proxy: " + e.getMessage());
@@ -580,6 +587,7 @@ try {
                 position.getGpsPosition().getLatitude() + "|" +
                 position.getGpsPosition().getLongitude();
     }
+
     private void handlePOIArrival(String routingKey, String message) {
         try {
             String sender = routingKey.split("\\.")[0];
@@ -595,7 +603,7 @@ try {
             System.err.println("[✗] Error handling POI arrival: " + e.getMessage());
         }
     }
-    
+
     private void handleCompletion(String routingKey, String message) {
         try {
             String sender = routingKey.split("\\.")[0];
