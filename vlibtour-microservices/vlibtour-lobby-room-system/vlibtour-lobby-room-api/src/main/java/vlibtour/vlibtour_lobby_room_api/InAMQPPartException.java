@@ -36,10 +36,10 @@ public class InAMQPPartException extends Exception {
 	/**
 	 * creates an exception object with a message.
 	 * 
-	 * @param message
-	 *            the message.
+	 * @param e
+	 *          the message.
 	 */
-	public InAMQPPartException(final String message) {
-		super(message);
+	public InAMQPPartException(final Exception e) {
+		super(e);
 	}
 }

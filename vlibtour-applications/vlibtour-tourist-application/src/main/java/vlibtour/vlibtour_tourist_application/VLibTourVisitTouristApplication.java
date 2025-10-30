@@ -102,8 +102,8 @@ public class VLibTourVisitTouristApplication {
      * delegation to the proxy of type
      * {@link vlibtour.vlibtour_tourist_application.lobby_room_proxy.VLibTourLobbyRoomProxy}.
      */
-    @SuppressWarnings("unused")
-    private static VLibTourLobbyRoomProxy lobbyRoomProxy = new VLibTourLobbyRoomProxy();
+
+    private static VLibTourLobbyRoomProxy lobbyRoomProxy;
     /**
      * delegation to the proxy of type
      * {@link vlibtour.vlibtour_tourist_application.group_communication_proxy.VLibTourGroupCommunicationSystemProxy}.
@@ -179,6 +179,8 @@ public class VLibTourVisitTouristApplication {
             throw new IllegalArgumentException("userId cannot be null");
         }
         this.userId = userId;
+
+        lobbyRoomProxy = new VLibTourLobbyRoomProxy();
         // TODO LOBBYROOM and GROUPCOMM
         // call the lobby room proxy in order to create the AMQP artifacts (e.g. virtual
         // hosts, users with their corresponding login and password, etc.) of the group
@@ -187,23 +189,50 @@ public class VLibTourVisitTouristApplication {
         // group communication proxy
         // GCSInfo gcsInfo = xxx
 
+        // Use the Lobby Room Proxy to create the AMQP artifacts and get the connection
+        // URI
+        String uri = lobbyRoomProxy.createGCS(gcsId, userId, isInitiator);
+
+        if (uri == null) {
+            throw new InAMQPPartException(null);
+        }
+
+        System.out.println("[INFO] Received connection URI from Lobby Room: " + uri);
+
         // TODO GROUPCOMM
         // instantiate the group communication proxy, which opens a connection, a
         // channel and create an exchange, a queue, etc.
         // groupCommProxy = xxx
         // Call lobby room to get AMQP connection info
         // Extract groupId from gcsId
-        
-        String groupId = gcsId.split(VLibTourLobbyService.GROUP_TOUR_USER_DELIMITER)[1];
+
+        // String groupId =
+        // gcsId.split(VLibTourLobbyService.GROUP_TOUR_USER_DELIMITER)[1];
+        String groupId = uri.substring(uri.lastIndexOf('/') + 1);
 
         // TEMPORARY: Build URI manually (will be provided by lobby room later)
         // URI format: amqp://userName:password@hostName:portNumber/virtualHost
         String password = "password123"; // Temporary hardcoded password
-        String uri = "amqp://" + userId + ":" + password + "@localhost:5672/" + groupId;
+        // String uri = "amqp://" + userId + ":" + password + "@localhost:5672/" +
+        // groupId;
 
         System.out.println("[INFO] Connecting to vhost: " + groupId + " as user: " + userId);
 
         // Create group communication proxy (no lobby room needed yet)
+        // try {
+        // groupCommProxy = new VLibTourGroupCommunicationSystemProxy(
+        // uri,
+        // tourId,
+        // userId);
+        // System.out.println("[✓] Group communication proxy created for " + userId);
+        // } catch (Exception e) {
+        // System.err.println("[✗] Failed to create group comm proxy: " +
+        // e.getMessage());
+        // throw new IOException("Failed to initialize group communication: " +
+        // e.getMessage(), e);
+        // }
+
+        // Create group communication proxy using the URI from the lobby room
         try {
             groupCommProxy = new VLibTourGroupCommunicationSystemProxy(
                     uri,
