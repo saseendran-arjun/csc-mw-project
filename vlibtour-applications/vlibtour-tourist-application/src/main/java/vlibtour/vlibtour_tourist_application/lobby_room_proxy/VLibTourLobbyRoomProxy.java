@@ -19,6 +19,9 @@ along with the muDEBS platform. If not, see <http://www.gnu.org/licenses/>.
 Initial developer(s): Denis Conan
 Contributor(s):
  */
+/**
+ * Proxy for communicating with the Lobby Room Server from tourist applications
+ */
 package vlibtour.vlibtour_tourist_application.lobby_room_proxy;
 
 import java.io.IOException;
@@ -32,159 +35,218 @@ import com.rabbitmq.client.ConnectionFactory;
 import com.rabbitmq.tools.jsonrpc.JsonRpcClient;
 import com.rabbitmq.tools.jsonrpc.JsonRpcException;
 
-import vlibtour.vlibtour_lobby_room_api.InAMQPPartException;
 import vlibtour.vlibtour_lobby_room_api.VLibTourLobbyService;
 
 /**
- * The AMQP/RabbitMQ Proxy (for clients) of the Lobby Room Server.
- * 
- * This class simulates the Lobby Room server-side behavior responsible for
- * creating a group and returning a connection URI to the tourist application.
- * 
- * Example returned URI:
- * amqp://userName:password@hostName:portNumber/virtualHost
- * 
- * @author Denis Conan
+ * Proxy class for tourist applications to communicate with the Lobby Room
+ * Server
+ * Following the same pattern as RPCClient3 from the tutorial
  */
-public final class VLibTourLobbyRoomProxy {
-
-    // Example RabbitMQ parameters (these could be loaded from config)
-    private static final String HOST = "localhost";
-    private static final int PORT = 5672;
-
-    // RPC Client Fields
-    private Connection connection;
-    private Channel channel;
-    private JsonRpcClient jsonRpcClient;
-    private VLibTourLobbyService lobbyServiceProxy;
+public class VLibTourLobbyRoomProxy {
 
     /**
-     * Default constructor: Establishes the connection and sets up the RPC proxy.
-     * * @throws InAMQPPartException If there is a problem connecting to the broker
-     * or setting up the RPC client.
+     * Maximum number of connection retries.
      */
-    public VLibTourLobbyRoomProxy() throws InAMQPPartException {
-        ConnectionFactory factory = new ConnectionFactory();
-        factory.setHost(HOST);
-        factory.setPort(PORT);
+    private static final int MAX_RETRIES = 30;
 
-        // Connection Retry Logic (based on RPCClient3)
+    /**
+     * Waiting time between connection attempts in seconds.
+     */
+    private static final long WAIT_BEFORE_RETRYING = 2;
+
+    /**
+     * The connection to the RabbitMQ broker.
+     */
+    private Connection connection;
+
+    /**
+     * The channel for producing and consuming.
+     */
+    private Channel channel;
+
+    /**
+     * The RabbitMQ JSON RPC client.
+     */
+    private JsonRpcClient jsonRpcClient;
+
+    /**
+     * The lobby service proxy.
+     */
+    private VLibTourLobbyService client;
+
+    /**
+     * Empty constructor as specified in the requirements.
+     * Connection is established when first used.
+     */
+    public VLibTourLobbyRoomProxy() {
+        // Empty constructor - connection is established lazily
+    }
+
+    /**
+     * Initializes the connection and JSON-RPC client if not already initialized.
+     * 
+     * @throws IOException      communication problems.
+     * @throws TimeoutException broker too long to connect to.
+     * @throws JsonRpcException JSON problem in marshaling or un-marshaling.
+     */
+    private void initializeClient() throws IOException, TimeoutException, JsonRpcException {
+        if (client != null) {
+            return; // Already initialized
+        }
+
+        ConnectionFactory factory = new ConnectionFactory();
+        factory.setHost("localhost");
+
+        // Retry logic for connecting to the broker (following RPCClient3 pattern)
         int retries = 0;
         while (connection == null) {
             try {
                 connection = factory.newConnection();
             } catch (ConnectException ex) {
-                System.err.println("Something went wrong trying to connect to the broker");
+                System.err.println("Something went wrong trying to connect to the broker. Trying again after "
+                        + WAIT_BEFORE_RETRYING + " seconds.");
                 try {
-                    TimeUnit.SECONDS.sleep(2);
+                    TimeUnit.SECONDS.sleep(WAIT_BEFORE_RETRYING);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }
-                if (retries == 30) {
-                    System.err.println("No connection to the broker after " + 30 + " retries");
-                    System.exit(1);
+                if (retries == MAX_RETRIES) {
+                    System.err.println("No connection to the broker after " + MAX_RETRIES + " retries. Give up.");
+                    throw new IOException("Failed to connect to RabbitMQ broker after " + MAX_RETRIES + " attempts",
+                            ex);
                 }
                 retries++;
-            } catch (IOException | TimeoutException e) {
-                // Catch IOException or TimeoutException from newConnection()
-                throw new InAMQPPartException(e);
             }
         }
 
-        // RPC Client Setup
-        try {
-            channel = connection.createChannel();
-            // Use constants from the Lobby Server to identify the RPC endpoint
-            jsonRpcClient = new JsonRpcClient(channel, VLibTourLobbyService.EXCHANGE_NAME,
-                    VLibTourLobbyService.BINDING_KEY);
-            // Create the proxy object to make remote calls
-            lobbyServiceProxy = jsonRpcClient.createProxy(VLibTourLobbyService.class);
-        } catch (IOException | JsonRpcException | TimeoutException e) {
-            throw new InAMQPPartException(e);
-        }
+        channel = connection.createChannel();
+
+        // Create JSON-RPC client using constants from VLibTourLobbyService interface
+        // Following the same pattern as RPCClient3: new JsonRpcClient(channel,
+        // EXCHANGE_NAME, BINDING_KEY)
+        jsonRpcClient = new JsonRpcClient(channel, VLibTourLobbyService.EXCHANGE_NAME,
+                VLibTourLobbyService.BINDING_KEY);
+
+        // Create the service proxy (following RPCClient3 pattern)
+        client = jsonRpcClient.createProxy(VLibTourLobbyService.class);
     }
 
     /**
-     * Creates a group communication system (GCS) or joins an existing one
-     * and returns the URI for the tourist application to connect to RabbitMQ.
-     * * This is the proposed 'createGCS' method from the instructions.
-     * * @param gcsId The ID of the group/GCS.
-     * 
-     * @param userId      The user identifier (used for RabbitMQ authentication).
-     * @param isInitiator True if the user is creating a new group, false to join an
-     *                    existing one.
-     * @return a URI string like: amqp://user:password@host:port/vhost, or null on
-     *         failure.
+     * Creates or joins a group communication system.
+     * If the tourist application is the initiator, then the method calls
+     * createGCSAndJoinIt
+     * on the lobby room server, else it calls joinAGroup on the lobby room server.
+     *
+     * @param gcsId       the group communication system identifier.
+     * @param userId      the user identifier.
+     * @param isInitiator true if the user is creating the group, false if joining
+     *                    existing group.
+     * @return the URL to connect to the group communication system.
+     * @throws IOException      if RPC call fails.
+     * @throws TimeoutException if operation times out.
      */
-    public String createGCS(String gcsId, String userId, boolean isInitiator) {
-        System.out.println(" [x] Tourist app requesting GCS operation for user: " + userId + ", GCS ID: " + gcsId);
-
-        String vhostName;
+    public String createGCS(String gcsId, String userId, boolean isInitiator)
+            throws IOException, TimeoutException {
 
         try {
+            // Initialize the client if not already done
+            initializeClient();
+
+            String result;
+
             if (isInitiator) {
-                // Call the remote method to CREATE the GCS (VHost, user, permissions)
-                vhostName = lobbyServiceProxy.createGCSAndJoinIt(gcsId, userId);
-                System.out.println(" [.] Remote call to createGCSAndJoinIt complete.");
+                System.out.println(
+                        " [x] Tourist application (initiator) creating group: " + gcsId + " for user: " + userId);
+                // Call createGCSAndJoinIt on the lobby room server
+                result = client.createGCSAndJoinIt(gcsId, userId);
             } else {
-                // Call the remote method to JOIN the GCS (user, permissions)
-                vhostName = lobbyServiceProxy.joinAGroup(gcsId, userId);
-                System.out.println(" [.] Remote call to joinAGroup complete.");
+                System.out
+                        .println(" [x] Tourist application joining existing group: " + gcsId + " for user: " + userId);
+                // Call joinAGroup on the lobby room server
+                result = client.joinAGroup(gcsId, userId);
             }
 
-        } catch (Exception e) {
-            System.err.println("Error during RPC call to Lobby Server: " + e.getMessage());
-            e.printStackTrace();
-            return null;
+            System.out.println(" [.] Received URL from lobby room: " + result);
+            return result;
+
+        } catch (JsonRpcException e) {
+            System.err.println(" [x] JSON RPC call failed: " + e.getMessage());
+            throw new IOException("JSON RPC call to lobby room failed", e);
         }
-
-        if (vhostName == null) {
-            System.err.println("Lobby Server returned null VHost name, operation failed.");
-            return null;
-        }
-
-        // Assuming the password for the new user is the same as the userId (as
-        // implemented in the server)
-        final String password = userId;
-
-        // Build the final AMQP URI string for the client to use
-        String uri = "amqp://" + userId + ":" + password + "@" +
-                HOST + ":" + PORT + "/" + vhostName;
-
-        System.out.println("Lobby Room generated URI: " + uri);
-        return uri;
     }
 
     /**
-     * The original method has been replaced/superseded by createGCS to handle both
-     * cases.
-     * It is kept as a placeholder/delegator but is incomplete based on the RPC
-     * goal.
-     * We implement the RPC logic in the new createGCS method.
+     * Convenience method for initiator creating a new group.
+     * Calls createGCSAndJoinIt on the lobby room server.
+     *
+     * @param gcsId  the group communication system identifier.
+     * @param userId the user identifier.
+     * @return the URL to connect to the group communication system.
+     * @throws IOException      if RPC call fails.
+     * @throws TimeoutException if operation times out.
      */
-    public String createGroupAndJoinIt(String userId, String password, String vhost) {
-        // This method does not implement the RPC logic, which is now in createGCS.
-        // It is retained for completeness but its original logic (string building)
-        // is now integrated into createGCS after the successful RPC call.
-        return null;
+    public String createGCSAndJoinIt(String gcsId, String userId)
+            throws IOException, TimeoutException {
+        return createGCS(gcsId, userId, true);
+    }
+
+    /**
+     * Convenience method for joining an existing group.
+     * Calls joinAGroup on the lobby room server.
+     *
+     * @param gcsId  the group communication system identifier.
+     * @param userId the user identifier.
+     * @return the URL to connect to the group communication system.
+     * @throws IOException      if RPC call fails.
+     * @throws TimeoutException if operation times out.
+     */
+    public String joinAGroup(String gcsId, String userId)
+            throws IOException, TimeoutException {
+        return createGCS(gcsId, userId, false);
     }
 
     /**
      * Closes the JSON RPC client, the channel and the connection with the broker.
+     * Following the same pattern as RPCClient3.close().
+     *
+     * @throws IOException      communication problem.
+     * @throws TimeoutException broker too long to communicate with.
      */
-    public void close() throws InAMQPPartException {
+    public void close() throws IOException, TimeoutException {
+        if (jsonRpcClient != null) {
+            jsonRpcClient.close();
+        }
+        if (channel != null) {
+            channel.close();
+        }
+        if (connection != null) {
+            connection.close();
+        }
+    }
+
+    /**
+     * Main method for testing the proxy (optional).
+     *
+     * @param argv command line arguments: [gcsId] [userId]
+     *             [isInitiator(true/false)]
+     * @throws Exception communication problem with the broker.
+     */
+    public static void main(final String[] argv) throws Exception {
+        if (argv.length != 3) {
+            System.err.println("Usage: VLibTourLobbyRoomProxy <gcsId> <userId> <isInitiator>");
+            System.exit(1);
+        }
+
+        String gcsId = argv[0];
+        String userId = argv[1];
+        boolean isInitiator = Boolean.parseBoolean(argv[2]);
+
+        VLibTourLobbyRoomProxy proxy = new VLibTourLobbyRoomProxy();
         try {
-            if (jsonRpcClient != null) {
-                jsonRpcClient.close();
-            }
-            if (channel != null) {
-                channel.close();
-            }
-            if (connection != null) {
-                connection.close();
-            }
-        } catch (IOException | TimeoutException e) {
-            throw new InAMQPPartException(e);
+            String url = proxy.createGCS(gcsId, userId, isInitiator);
+            System.out.println(" [x] Success! Connection URL: " + url);
+        } finally {
+            proxy.close();
         }
     }
 }

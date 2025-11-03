@@ -31,30 +31,20 @@ import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.ConnectionFactory;
 import com.rabbitmq.tools.jsonrpc.JsonRpcServer;
 
-import vlibtour.vlibtour_lobby_room_api.InAMQPPartException;
 import vlibtour.vlibtour_lobby_room_api.VLibTourLobbyService;
 
 /**
- * This class implements the VLibTour lobby room service. This is the entry
- * point of the system for the clients when they want to start a tour.
- * <p>
- * When launched in its own process via a {@code java} command in shell script,
- * there is no call to {@link #close()}: the process is killed in the shell
- * script that starts this process. But, the class is a
- * {@link java.lang.Runnable} so that the lobby room server can be integrated in
- * another process.
- * 
- * @author Denis Conan
+ * The lobby room server implementation.
  */
-public class VLibTourLobbyServer implements Runnable, VLibTourLobbyService {
+public final class VLibTourLobbyServer implements Runnable, VLibTourLobbyService {
 	/**
-	 * the name of the exchange.
+	 * Maximum number of connection retries.
 	 */
-	public static final String EXCHANGE_NAME = "vlib-tour-lobby";
+	private static final int MAX_RETRIES = 5;
 	/**
-	 * the binding key of the RPC server for receiving the RPC calls.
+	 * Wait time in seconds before retrying connection.
 	 */
-	public static final String BINDING_KEY = "lobby";
+	private static final int WAIT_BEFORE_RETRYING = 2;
 	/**
 	 * the connection to the RabbitMQ broker.
 	 */
@@ -69,160 +59,50 @@ public class VLibTourLobbyServer implements Runnable, VLibTourLobbyService {
 	private JsonRpcServer rpcServer;
 
 	/**
-	 * creates the lobby room server and the corresponding JSON server object.
+	 * Constructor of the lobby room server.
 	 * 
-	 * @throws InAMQPPartException the exception thrown in case of a problem in the
-	 *                             AMQP part.
+	 * @throws IOException      communication problems.
+	 * @throws TimeoutException broker too long to connect to.
 	 */
-	public VLibTourLobbyServer() throws InAMQPPartException {
+	public VLibTourLobbyServer() throws IOException, TimeoutException {
 		ConnectionFactory factory = new ConnectionFactory();
 		factory.setHost("localhost");
+
+		// Retry logic for connecting to the broker
 		int retries = 0;
 		while (connection == null) {
 			try {
 				connection = factory.newConnection();
 			} catch (ConnectException ex) {
-				System.err.println("Something went wrong trying connect to the broker");
+				System.err.println("Something went wrong trying to connect to the broker. Trying again after "
+						+ WAIT_BEFORE_RETRYING + " seconds.");
 				try {
-					TimeUnit.SECONDS.sleep(2);
+					TimeUnit.SECONDS.sleep(WAIT_BEFORE_RETRYING);
 				} catch (InterruptedException e) {
 					Thread.currentThread().interrupt();
 				}
-				if (retries == 30) {
-					System.err.println("No conenction to the broker after 30 retries");
+				if (retries == MAX_RETRIES) {
+					System.err.println("No connection to the broker after " + MAX_RETRIES + " retries. Give up.");
 					System.exit(1);
 				}
 				retries++;
-			} catch (Exception e) {
-				throw new InAMQPPartException(e);
 			}
 		}
 
-		try {
-			channel = connection.createChannel();
-			channel.exchangeDeclare(EXCHANGE_NAME, "direct");
-			String queueName = channel.queueDeclare().getQueue();
-			channel.queueBind(queueName, EXCHANGE_NAME, BINDING_KEY);
-			System.out.println("[x] Bind queue successfully");
-			rpcServer = new JsonRpcServer(channel, queueName, VLibTourLobbyService.class, this);
-		} catch (Exception e) {
-			throw new InAMQPPartException(e);
-		}
+		// Create channel and declare exchange
+		channel = connection.createChannel();
+		channel.exchangeDeclare(EXCHANGE_NAME, "direct");
+
+		// Create queue and bind it to the exchange
+		String queueName = channel.queueDeclare().getQueue();
+		channel.queueBind(queueName, EXCHANGE_NAME, BINDING_KEY);
+
+		System.out.println(" [x] VLibTourLobbyServer is awaiting RPC requests");
+
+		// Create the JSON RPC server stub
+		rpcServer = new JsonRpcServer(channel, queueName, VLibTourLobbyService.class, this);
 	}
 
-	@Override
-	public String createGCSAndJoinIt(final String gcsId, final String userId) {
-
-		// The name of the new RabbitMQ VHost will be the Group Communication System ID
-		// (gcsId)
-		final String vhostName = gcsId;
-
-		// For simplicity, the user ID will also be used as the password.
-		final String userName = userId;
-		final String password = userId;
-
-		try {
-			System.out.println(" [x] Creating VHost: " + vhostName);
-			// 1. Create the Virtual Host (VHost)
-			new ProcessBuilder(
-					"docker", "exec", "rabbitmq", // Assumes RabbitMQ is running in a Docker container named 'rabbitmq'
-					"rabbitmqctl", "add_vhost", vhostName)
-					.inheritIO()
-					.start()
-					.waitFor();
-
-			System.out.println(" [x] Creating User: " + userName);
-			// 2. Create the User
-			// Note: rabbitmqctl will prompt for a password if not provided, but here we
-			// provide it.
-			new ProcessBuilder(
-					"docker", "exec", "rabbitmq",
-					"rabbitmqctl", "add_user", userName, password)
-					.inheritIO()
-					.start()
-					.waitFor();
-
-			System.out.println(" [x] Setting permissions for user: " + userName + " on VHost: " + vhostName);
-			// 3. Set Permissions for the user on the new VHost
-			// The regex ".*" grants full configure, write, and read access to all resources
-			// in the vhost.
-			new ProcessBuilder(
-					"docker", "exec", "rabbitmq",
-					"rabbitmqctl", "set_permissions", "-p", vhostName, userName, ".*", ".*", ".*")
-					.inheritIO()
-					.start()
-					.waitFor();
-
-			// 4. Return the new VHost name, which serves as the identifier for the client
-			// to join.
-			System.out.println(" [x] GCS setup complete. VHost name: " + vhostName);
-			return vhostName;
-
-		} catch (Exception e) {
-			// Handle potential exceptions from ProcessBuilder or shell execution
-			System.err.println("Error setting up RabbitMQ infrastructure for GCS " + gcsId + ": " + e.getMessage());
-			// For a demonstrator, throwing a RuntimeException or returning a specific error
-			// value might be necessary.
-			// For now, return null or an error string to indicate failure.
-			return null;
-		}
-	}
-
-	@Override
-	public String joinAGroup(final String groupId, final String userId) {
-
-		// The existing VHost name is the Group ID.
-		final String vhostName = groupId;
-
-		// The new user ID will also be used as the password for simplicity.
-		final String userName = userId;
-		final String password = userId;
-
-		try {
-			// We assume the VHost (groupId) already exists, so we only need to create the
-			// user and set permissions.
-
-			System.out.println(" [x] Creating User: " + userName + " for existing group: " + vhostName);
-			// 1. Create the User
-			// Use ProcessBuilder to execute rabbitmqctl add_user
-			new ProcessBuilder(
-					"docker", "exec", "rabbitmq", // Assumes RabbitMQ is running in a Docker container named 'rabbitmq'
-					"rabbitmqctl", "add_user", userName, password)
-					.inheritIO()
-					.start()
-					.waitFor();
-
-			System.out.println(" [x] Setting permissions for user: " + userName + " on VHost: " + vhostName);
-			// 2. Set Permissions for the user on the existing VHost
-			// The regex ".*" grants full configure, write, and read access to all resources
-			// in the vhost.
-			new ProcessBuilder(
-					"docker", "exec", "rabbitmq",
-					"rabbitmqctl", "set_permissions", "-p", vhostName, userName, ".*", ".*", ".*")
-					.inheritIO()
-					.start()
-					.waitFor();
-
-			// 3. Return the VHost name (Group ID) so the client knows which VHost to
-			// connect to.
-			System.out.println(" [x] User joined group. VHost name: " + vhostName);
-			return vhostName;
-
-		} catch (Exception e) {
-			// Handle potential exceptions from ProcessBuilder or shell execution
-			System.err.println("Error setting up RabbitMQ permissions for user " + userId + " in group " + groupId
-					+ ": " + e.getMessage());
-			// Return null or an error string to indicate failure.
-			return null;
-		}
-	}
-
-	/**
-	 * creates the JSON RPC server and enters into the main loop of the JSON RPC
-	 * server. The exit to the main loop is done when calling
-	 * {@code stopLobbyRoom()} on the administration server. At the end of this
-	 * method, the connectivity is closed.
-	 */
 	@Override
 	public void run() {
 		try {
@@ -233,15 +113,12 @@ public class VLibTourLobbyServer implements Runnable, VLibTourLobbyService {
 	}
 
 	/**
-	 * calls for the termination of the main loop if not already done and then
-	 * closes the connection and the channel of this server.
+	 * Closes the channel and the connection with the broker.
 	 * 
-	 * @throws InAMQPPartException the exception thrown in case of a problem in the
-	 *                             AMQP part.
-	 * @throws IOException
-	 * @throws TimeoutException
+	 * @throws IOException      communication problem.
+	 * @throws TimeoutException broker too long to communicate with.
 	 */
-	public void close() throws InAMQPPartException, IOException, TimeoutException {
+	public void close() throws IOException, TimeoutException {
 		if (rpcServer != null) {
 			rpcServer.terminateMainloop();
 			rpcServer.close();
@@ -254,19 +131,69 @@ public class VLibTourLobbyServer implements Runnable, VLibTourLobbyService {
 		}
 	}
 
+	@Override
+	public String createGCSAndJoinIt(String gcsId, String userId) {
+		System.out.println(" [.] Creating group communication system: " + gcsId + " for user: " + userId);
+
+		try {
+			// Create virtual host
+			new ProcessBuilder("docker", "exec", "rabbitmq", "rabbitmqctl", "add_vhost", gcsId)
+					.inheritIO().start().waitFor();
+
+			// Add user
+			new ProcessBuilder("docker", "exec", "rabbitmq", "rabbitmqctl", "add_user", userId, userId)
+					.inheritIO().start().waitFor();
+
+			// Set permissions for the user on the virtual host
+			new ProcessBuilder("docker", "exec", "rabbitmq", "rabbitmqctl", "set_permissions",
+					"-p", gcsId, userId, ".*", ".*", ".*")
+					.inheritIO().start().waitFor();
+
+			// Return the connection URL with embedded credentials
+			String url = "amqp://" + userId + ":" + userId + "@localhost:5672/" + gcsId;
+			System.out.println(" [x] Group created and joined. URL: " + url);
+			return url;
+
+		} catch (IOException | InterruptedException e) {
+			e.printStackTrace();
+			return null;
+		}
+	}
+
+	@Override
+	public String joinAGroup(String gcsId, String userId) {
+		System.out.println(" [.] Joining group communication system: " + gcsId + " for user: " + userId);
+
+		try {
+			// Add user (virtual host already exists)
+			new ProcessBuilder("docker", "exec", "rabbitmq", "rabbitmqctl", "add_user", userId, userId)
+					.inheritIO().start().waitFor();
+
+			// Set permissions for the user on the virtual host
+			new ProcessBuilder("docker", "exec", "rabbitmq", "rabbitmqctl", "set_permissions",
+					"-p", gcsId, userId, ".*", ".*", ".*")
+					.inheritIO().start().waitFor();
+
+			// Return the connection URL with embedded credentials
+			String url = "amqp://" + userId + ":" + userId + "@localhost:5672/" + gcsId;
+			System.out.println(" [x] Group joined. URL: " + url);
+			return url;
+
+		} catch (IOException | InterruptedException e) {
+			e.printStackTrace();
+			return null;
+		}
+	}
+
 	/**
-	 * starts the lobby server.
-	 * <p>
-	 * When launched in its own process via a {@code java} command in shell script,
-	 * there is no call to {@link #close()}: the process is killed in the shell
-	 * script that starts this process.
+	 * The main method to start the lobby room server.
 	 * 
-	 * @param args command line arguments
-	 * @throws Exception all the potential problems (since this is a demonstrator,
-	 *                   apply the strategy "fail fast").
+	 * @param argv command line arguments (not used).
+	 * @throws Exception communication problem with the broker.
 	 */
-	public static void main(final String[] args) throws Exception {
+	public static void main(final String[] argv) throws Exception {
 		VLibTourLobbyServer lobbyServer = new VLibTourLobbyServer();
-		lobbyServer.run();
+		Thread serverThread = new Thread(lobbyServer);
+		serverThread.start();
 	}
 }

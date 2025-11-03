@@ -22,44 +22,250 @@ Contributor(s):
  */
 package vlibtour.vlibtour_lobby_room_server;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import java.io.IOException;
-import java.net.URISyntaxException;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
-import com.rabbitmq.http.client.Client;
-import com.rabbitmq.http.client.ClientParameters;
-import com.rabbitmq.tools.jsonrpc.JsonRpcException;
+import com.rabbitmq.client.Channel;
+import com.rabbitmq.client.Connection;
+import com.rabbitmq.client.ConnectionFactory;
 
-import vlibtour.vlibtour_lobby_room_api.InAMQPPartException;
-
+/**
+ * Integration tests for VLibTourLobbyServer
+ */
 class VLibTourLobbyServerIT {
 
-	@SuppressWarnings("unused")
-	private static Client c;
+	private VLibTourLobbyServer server;
+	private Thread serverThread;
+	private Connection connection;
+	private Channel channel;
 
-	@BeforeAll
-	static void setUp() throws IOException, InterruptedException, URISyntaxException {
-		// this is an integration test that assumes that
-		// (1) the rabbitmq broker is already running with exchange "lobby-room"
-		// (2) the lobby-room server is already started, connected to the same exchange,
-		// and ready to receive messages
-		c = new Client(new ClientParameters().url("http://127.0.0.1:15672/api/").username("guest").password("guest"));
-		Thread.sleep(1000);
+	@BeforeEach
+	void setUp() throws IOException, TimeoutException, InterruptedException {
+		// Start the lobby server in a separate thread
+		server = new VLibTourLobbyServer();
+		serverThread = new Thread(server);
+		serverThread.start();
+
+		// Give the server time to start
+		Thread.sleep(2000);
+
+		// Set up client connection for testing
+		ConnectionFactory factory = new ConnectionFactory();
+		factory.setHost("localhost");
+		connection = factory.newConnection();
+		channel = connection.createChannel();
+	}
+
+	@AfterEach
+	void tearDown() throws IOException, TimeoutException {
+		if (server != null) {
+			server.close();
+		}
+		if (serverThread != null && serverThread.isAlive()) {
+			serverThread.interrupt();
+		}
+		if (channel != null && channel.isOpen()) {
+			channel.close();
+		}
+		if (connection != null && connection.isOpen()) {
+			connection.close();
+		}
+
+		// Clean up test virtual hosts and users
+		cleanupTestResources();
+	}
+
+	/**
+	 * Clean up test virtual hosts and users created during tests
+	 */
+	private void cleanupTestResources() {
+		String[] testVHosts = { "testGroup1", "testGroup2", "testGroup3" };
+		String[] testUsers = { "testUser1", "testUser2", "testUser3", "testJoiner1" };
+
+		try {
+			for (String vhost : testVHosts) {
+				new ProcessBuilder("docker", "exec", "rabbitmq", "rabbitmqctl", "delete_vhost", vhost)
+						.start().waitFor();
+			}
+
+			for (String user : testUsers) {
+				new ProcessBuilder("docker", "exec", "rabbitmq", "rabbitmqctl", "delete_user", user)
+						.start().waitFor();
+			}
+		} catch (IOException | InterruptedException e) {
+			System.err.println("Warning: Cleanup failed: " + e.getMessage());
+		}
 	}
 
 	@Test
-	void test() throws IOException, TimeoutException, InterruptedException, ExecutionException, InAMQPPartException,
-			JsonRpcException {
+	@Timeout(30) // 30 seconds timeout
+	void testCreateGCSAndJoinIt_Success() {
+		// Given
+		String groupId = "testGroup1";
+		String userId = "testUser1";
+
+		// When
+		String result = server.createGCSAndJoinIt(groupId, userId);
+
+		// Then
+		assertNotNull(result, "Result should not be null");
+		assertTrue(result.contains("amqp://"), "Should return AMQP URL");
+		assertTrue(result.contains(userId), "URL should contain userId");
+		assertTrue(result.contains(groupId), "URL should contain groupId");
+		assertEquals("amqp://testUser1:testUser1@localhost:5672/testGroup1", result);
 	}
 
-	@AfterAll
-	static void tearDown() {
-		// since the rabbitmq container is not started in method @BeforeClass,
-		// it is not stopped and removed here
+	@Test
+	@Timeout(30)
+	void testJoinAGroup_Success() {
+		// Given - First create a group
+		String groupId = "testGroup2";
+		String creatorId = "testUser2";
+		server.createGCSAndJoinIt(groupId, creatorId);
+
+		// When - Then join the group
+		String joinerId = "testJoiner1";
+		String result = server.joinAGroup(groupId, joinerId);
+
+		// Then
+		assertNotNull(result, "Result should not be null");
+		assertTrue(result.contains("amqp://"), "Should return AMQP URL");
+		assertTrue(result.contains(joinerId), "URL should contain joiner userId");
+		assertTrue(result.contains(groupId), "URL should contain groupId");
+		assertEquals("amqp://testJoiner1:testJoiner1@localhost:5672/testGroup2", result);
+	}
+
+	@Test
+	@Timeout(30)
+	void testCreateGCSAndJoinIt_DuplicateUser() {
+		// Given
+		String groupId = "testGroup3";
+		String userId = "testUser3";
+
+		// When - Create first time
+		String firstResult = server.createGCSAndJoinIt(groupId, userId);
+		assertNotNull(firstResult);
+
+		// When - Try to create again with same user (should work due to assumption)
+		String secondResult = server.createGCSAndJoinIt(groupId, userId);
+
+		// Then - Both should return valid URLs (based on the assumption in the
+		// interface)
+		assertNotNull(secondResult, "Duplicate user should still return URL based on interface assumption");
+	}
+
+	@Test
+	@Timeout(30)
+	void testJoinAGroup_NonExistentGroup() {
+		// Given
+		String nonExistentGroup = "nonExistentGroup";
+		String userId = "testUserNonExistent";
+
+		// When
+		String result = server.joinAGroup(nonExistentGroup, userId);
+
+		// Then - The method should still attempt to create user and set permissions
+		// RabbitMQ will allow setting permissions on non-existent vhost, but connection
+		// will fail later
+		assertNotNull(result, "Should still return URL even for non-existent group");
+		assertTrue(result.contains(nonExistentGroup));
+	}
+
+	@Test
+	@Timeout(30)
+	void testServerInitialization() {
+		// Given/When - Server is initialized in @BeforeEach
+
+		// Then - Server should be running and responsive
+		assertNotNull(server, "Server should be initialized");
+		assertTrue(serverThread.isAlive(), "Server thread should be running");
+
+		// Test that server can process a simple request
+		String result = server.createGCSAndJoinIt("testInit", "testInitUser");
+		assertNotNull(result);
+	}
+
+	@Test
+	@Timeout(30)
+	void testMultipleGroupsCreation() {
+		// Given
+		String group1 = "multiGroup1";
+		String group2 = "multiGroup2";
+		String user1 = "multiUser1";
+		String user2 = "multiUser2";
+
+		// When
+		String result1 = server.createGCSAndJoinIt(group1, user1);
+		String result2 = server.createGCSAndJoinIt(group2, user2);
+
+		// Then
+		assertNotNull(result1);
+		assertNotNull(result2);
+		assertTrue(result1.contains(group1));
+		assertTrue(result2.contains(group2));
+		assertNotEquals(result1, result2, "Different groups should have different URLs");
+	}
+
+	@Test
+	@Timeout(30)
+	void testURLFormat() {
+		// Given
+		String groupId = "urlTestGroup";
+		String userId = "urlTestUser";
+
+		// When
+		String result = server.createGCSAndJoinIt(groupId, userId);
+
+		// Then - Verify URL components
+		assertTrue(result.startsWith("amqp://"));
+		assertTrue(result.contains(userId + ":" + userId)); // username:password
+		assertTrue(result.contains("@localhost:5672/"));
+		assertTrue(result.endsWith(groupId));
+	}
+
+	@Test
+	@Timeout(30)
+	void testConcurrentRequests() throws InterruptedException {
+		// Given
+		String groupId = "concurrentGroup";
+		String[] users = { "concurrentUser1", "concurrentUser2", "concurrentUser3" };
+
+		// When - Execute requests in separate threads
+		Thread[] threads = new Thread[users.length];
+		String[] results = new String[users.length];
+
+		for (int i = 0; i < users.length; i++) {
+			final int index = i;
+			threads[i] = new Thread(() -> {
+				if (index == 0) {
+					results[index] = server.createGCSAndJoinIt(groupId, users[index]);
+				} else {
+					results[index] = server.joinAGroup(groupId, users[index]);
+				}
+			});
+			threads[i].start();
+		}
+
+		// Wait for all threads to complete
+		for (Thread thread : threads) {
+			thread.join(5000); // 5 second timeout per thread
+		}
+
+		// Then - All requests should complete successfully
+		for (int i = 0; i < users.length; i++) {
+			assertNotNull(results[i], "Result for user " + users[i] + " should not be null");
+			assertTrue(results[i].contains(users[i]));
+			assertTrue(results[i].contains(groupId));
+		}
 	}
 }
