@@ -156,12 +156,12 @@ public class VLibTourLobbyRoomProxy {
 
             if (isInitiator) {
                 System.out.println(
-                        " [x] Tourist application (initiator) creating group: " + gcsId + " for user: " + userId);
+                        " [✓] Tourist application (initiator) creating group: " + gcsId + " for user: " + userId);
                 // Call createGCSAndJoinIt on the lobby room server
                 result = client.createGCSAndJoinIt(gcsId, userId);
             } else {
                 System.out
-                        .println(" [x] Tourist application joining existing group: " + gcsId + " for user: " + userId);
+                        .println(" [✓] Tourist application joining existing group: " + gcsId + " for user: " + userId);
                 // Call joinAGroup on the lobby room server
                 result = client.joinAGroup(gcsId, userId);
             }
@@ -170,7 +170,7 @@ public class VLibTourLobbyRoomProxy {
             return result;
 
         } catch (JsonRpcException e) {
-            System.err.println(" [x] JSON RPC call failed: " + e.getMessage());
+            System.err.println(" [✓] JSON RPC call failed: " + e.getMessage());
             throw new IOException("JSON RPC call to lobby room failed", e);
         }
     }
@@ -244,7 +244,7 @@ public class VLibTourLobbyRoomProxy {
         VLibTourLobbyRoomProxy proxy = new VLibTourLobbyRoomProxy();
         try {
             String url = proxy.createGCS(gcsId, userId, isInitiator);
-            System.out.println(" [x] Success! Connection URL: " + url);
+            System.out.println(" [✓] Success! Connection URL: " + url);
         } finally {
             proxy.close();
         }

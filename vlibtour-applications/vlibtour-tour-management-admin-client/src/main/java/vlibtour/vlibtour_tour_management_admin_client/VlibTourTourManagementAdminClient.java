@@ -21,6 +21,10 @@ Contributor(s):
  */
 package vlibtour.vlibtour_tour_management_admin_client;
 
+import javax.naming.InitialContext;
+import vlibtour.vlibtour_tour_management_api.VlibTourTourManagementService;
+import vlibtour.vlibtour_common.ExampleOfAVisitWithTwoTourists;
+
 /**
  * This class defines the administration client of the case study vlibtour.
  * <ul>
@@ -37,23 +41,57 @@ package vlibtour.vlibtour_tour_management_admin_client;
  * @author Denis Conan
  */
 public class VlibTourTourManagementAdminClient {
-	/**
-	 * constructs an instance of the administration client.
-	 * 
-	 * @throws Exception the exception thrown by the lookup.
-	 */
-	public VlibTourTourManagementAdminClient() throws Exception {
-		throw new UnsupportedOperationException("Not implemented, yet.");
-	}
-
-	/**
-	 * the main of the administration client.
-	 * 
-	 * @param args the command line arguments. See documentation of this
-	 * 	 class.
-	 * @throws Exception the exception that can be thrown (none is treated).
-	 */
-	public static void main(final String[] args) throws Exception {
-		throw new UnsupportedOperationException("Not implemented, yet.");
-	}
+    
+    private VlibTourTourManagementService tourService;
+    
+    public VlibTourTourManagementAdminClient() throws Exception {
+        InitialContext context = new InitialContext();
+        tourService = (VlibTourTourManagementService) context.lookup(
+            "java:global/vlibtour-tour-management-bean/VlibTourTourManagementBean!" +
+            "vlibtour.vlibtour_tour_management_api.VlibTourTourManagementService");
+    }
+    
+    private void populateToursAndPOIs() {
+        // Create 3 POIs
+        tourService.createPOI("poi1", 
+            ExampleOfAVisitWithTwoTourists.POSITION4.getName(),
+            ExampleOfAVisitWithTwoTourists.POSITION4.getDescription());
+            
+        tourService.createPOI("poi2",
+            ExampleOfAVisitWithTwoTourists.POSITION19.getName(),
+            ExampleOfAVisitWithTwoTourists.POSITION19.getDescription());
+            
+        tourService.createPOI("poi3",
+            ExampleOfAVisitWithTwoTourists.POSITION47.getName(),
+            ExampleOfAVisitWithTwoTourists.POSITION47.getDescription());
+        
+        // Create tour
+        tourService.createTour("ParisBigTour", "ParisBigTour", 
+            "The unusual Paris", 180.0);
+        
+        // Add POIs to tour
+        tourService.addPOIToTour("ParisBigTour", "poi1");
+        tourService.addPOIToTour("ParisBigTour", "poi2");
+        tourService.addPOIToTour("ParisBigTour", "poi3");
+        
+        System.out.println("Database populated!");
+    }
+    
+    private void emptyToursAndPOIs() {
+        tourService.deleteTour("ParisBigTour");
+        tourService.deletePOI("poi1");
+        tourService.deletePOI("poi2");
+        tourService.deletePOI("poi3");
+        System.out.println("Database emptied!");
+    }
+    
+    public static void main(final String[] args) throws Exception {
+        VlibTourTourManagementAdminClient client = new VlibTourTourManagementAdminClient();
+        
+        if (args.length == 2 && args[0].equals("populate") && args[1].equals("toursAndPOIs")) {
+            client.populateToursAndPOIs();
+        } else if (args.length == 2 && args[0].equals("empty") && args[1].equals("toursAndPOIs")) {
+            client.emptyToursAndPOIs();
+        }
+    }
 }

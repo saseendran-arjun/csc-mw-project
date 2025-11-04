@@ -54,10 +54,15 @@ public class VlibTourTourManagementBean implements VlibTourTourManagementService
         return tour;
     }
     
-    @Override
-    public Tour findTourById(final String id) {
-        return em.find(Tour.class, id);
+@Override
+public Tour findTourById(final String id) {
+    Tour tour = em.find(Tour.class, id);
+    if (tour != null && tour.getPOIs() != null) {
+        // Force loading of POIs collection before returning
+        tour.getPOIs().size();
     }
+    return tour;
+}
     
     @Override
     public List<Tour> getAllTours() {

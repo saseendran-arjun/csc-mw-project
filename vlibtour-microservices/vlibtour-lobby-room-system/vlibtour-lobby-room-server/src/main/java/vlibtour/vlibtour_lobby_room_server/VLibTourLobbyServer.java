@@ -97,7 +97,7 @@ public final class VLibTourLobbyServer implements Runnable, VLibTourLobbyService
 		String queueName = channel.queueDeclare().getQueue();
 		channel.queueBind(queueName, EXCHANGE_NAME, BINDING_KEY);
 
-		System.out.println(" [x] VLibTourLobbyServer is awaiting RPC requests");
+		System.out.println(" [✓] VLibTourLobbyServer is awaiting RPC requests");
 
 		// Create the JSON RPC server stub
 		rpcServer = new JsonRpcServer(channel, queueName, VLibTourLobbyService.class, this);

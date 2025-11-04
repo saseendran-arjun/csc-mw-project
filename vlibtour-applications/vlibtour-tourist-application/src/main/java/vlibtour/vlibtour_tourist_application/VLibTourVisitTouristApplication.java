@@ -212,7 +212,6 @@ public class VLibTourVisitTouristApplication {
 
         // TEMPORARY: Build URI manually (will be provided by lobby room later)
         // URI format: amqp://userName:password@hostName:portNumber/virtualHost
-        String password = "password123"; // Temporary hardcoded password
         // String uri = "amqp://" + userId + ":" + password + "@localhost:5672/" +
         // groupId;
 
@@ -348,28 +347,9 @@ public class VLibTourVisitTouristApplication {
         // // TODO TOUR (necessary for the VISITEMULATION)
         // // populate the tour information
         // Tour tour = tourManagementProxy.findTour(tourId);
-        // TODO TOUR - Hardcoded for REST lab (will be replaced when EJB is deployed)
-        List<POI> pois = new ArrayList<>();
 
-        POI poi1 = new POI();
-        poi1.setName(ExampleOfAVisitWithTwoTourists.POSITION4.getName());
-        poi1.setDescription(ExampleOfAVisitWithTwoTourists.POSITION4.getDescription());
-        pois.add(poi1);
-
-        POI poi2 = new POI();
-        poi2.setName(ExampleOfAVisitWithTwoTourists.POSITION19.getName());
-        poi2.setDescription(ExampleOfAVisitWithTwoTourists.POSITION19.getDescription());
-        pois.add(poi2);
-
-        POI poi3 = new POI();
-        poi3.setName(ExampleOfAVisitWithTwoTourists.POSITION47.getName());
-        poi3.setDescription(ExampleOfAVisitWithTwoTourists.POSITION47.getDescription());
-        pois.add(poi3);
-
-        Tour tour = new Tour();
-        tour.setName(tourId);
-        tour.setDescription("description of " + tourId);
-        tour.setPOIs(pois);
+        tourManagementProxy = new VLibTourTourManagementProxy();
+        Tour tour = tourManagementProxy.findTour(tourId);
 
         VLIBTOUR.info("{}", () -> "Tour '" + tourId + "' successfully retrieved. POIs: " + tour.getPOIs().size());
 
