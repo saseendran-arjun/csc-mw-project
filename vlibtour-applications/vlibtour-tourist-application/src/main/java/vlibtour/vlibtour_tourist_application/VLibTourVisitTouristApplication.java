@@ -28,11 +28,10 @@ import java.awt.Color;
 import java.awt.Font;
 import java.awt.event.WindowEvent;
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeoutException;
 
 import org.openstreetmap.gui.jmapviewer.MapMarkerDot;
@@ -85,18 +84,15 @@ public class VLibTourVisitTouristApplication {
     /**
      * the dots of the tourists on the map.
      */
-    @SuppressWarnings("unused")
     private static Map<String, MapMarkerDot> mapDots;
     /**
      * the user identifier of the tourist application.
      */
-    @SuppressWarnings("unused")
     private String userId;
     /**
      * delegation to the proxy of type
      * {@link vlibtour.vlibtour_tourist_application.tour_management_proxy.VLibTourTourManagementProxy}.
      */
-    @SuppressWarnings("unused")
     private static VLibTourTourManagementProxy tourManagementProxy;
     /**
      * delegation to the proxy of type
@@ -108,14 +104,27 @@ public class VLibTourVisitTouristApplication {
      * delegation to the proxy of type
      * {@link vlibtour.vlibtour_tourist_application.group_communication_proxy.VLibTourGroupCommunicationSystemProxy}.
      */
-    @SuppressWarnings("unused")
     private VLibTourGroupCommunicationSystemProxy groupCommProxy;
     /**
      * delegation to the proxy of type
      * {@link vlibtour.vlibtour_emulation_visit_proxy.VLibTourVisitEmulationProxy}.
      */
-    @SuppressWarnings("unused")
     private static VisitEmulationProxy visitEmulationProxy;
+    /**
+     * Tracks the "ready" status of each group member at the sync POI.
+     * Must be thread-safe as it's accessed by the main thread and the consumer
+     * thread.
+     */
+    private Map<String, Boolean> memberReadyStatus;
+    /**
+     * The lock object used by the main thread to wait() and the consumer
+     * thread to notifyAll().
+     */
+    private final Object poiWaitLock = new Object();
+    /**
+     * The name of the POI where all members will wait for each other.
+     */
+    private static Set<String> SYNC_POI_NAMES;
 
     /**
      * creates a client application, which will join to a group communication
@@ -180,14 +189,9 @@ public class VLibTourVisitTouristApplication {
         }
         this.userId = userId;
 
+        this.memberReadyStatus = new ConcurrentHashMap<>();
+
         lobbyRoomProxy = new VLibTourLobbyRoomProxy();
-        // TODO LOBBYROOM and GROUPCOMM
-        // call the lobby room proxy in order to create the AMQP artifacts (e.g. virtual
-        // hosts, users with their corresponding login and password, etc.) of the group
-        // communication system
-        // this call should return the necessary information for the creation of the
-        // group communication proxy
-        // GCSInfo gcsInfo = xxx
 
         // Use the Lobby Room Proxy to create the AMQP artifacts and get the connection
         // URI
@@ -199,37 +203,9 @@ public class VLibTourVisitTouristApplication {
 
         System.out.println("[INFO] Received connection URI from Lobby Room: " + uri);
 
-        // TODO GROUPCOMM
-        // instantiate the group communication proxy, which opens a connection, a
-        // channel and create an exchange, a queue, etc.
-        // groupCommProxy = xxx
-        // Call lobby room to get AMQP connection info
-        // Extract groupId from gcsId
-
-        // String groupId =
-        // gcsId.split(VLibTourLobbyService.GROUP_TOUR_USER_DELIMITER)[1];
         String groupId = uri.substring(uri.lastIndexOf('/') + 1);
 
-        // TEMPORARY: Build URI manually (will be provided by lobby room later)
-        // URI format: amqp://userName:password@hostName:portNumber/virtualHost
-        // String uri = "amqp://" + userId + ":" + password + "@localhost:5672/" +
-        // groupId;
-
         System.out.println("[INFO] Connecting to vhost: " + groupId + " as user: " + userId);
-
-        // Create group communication proxy (no lobby room needed yet)
-        // try {
-        // groupCommProxy = new VLibTourGroupCommunicationSystemProxy(
-        // uri,
-        // tourId,
-        // userId);
-        // System.out.println("[✓] Group communication proxy created for " + userId);
-        // } catch (Exception e) {
-        // System.err.println("[✗] Failed to create group comm proxy: " +
-        // e.getMessage());
-        // throw new IOException("Failed to initialize group communication: " +
-        // e.getMessage(), e);
-        // }
 
         // Create group communication proxy using the URI from the lobby room
         try {
@@ -253,15 +229,12 @@ public class VLibTourVisitTouristApplication {
             System.err.println("[✗] Failed to configure bindings: " + e.getMessage());
             throw e;
         }
-        // TODO GROUPCOMM
         // set the consumer of RabbitMQ messages of the group communication system (via
         // a call to the proxy)
         // - the consumer is a default consumer
         // - the handleDelivery method of the consumer implements some of the
         // functionality of the tourist application, i.e. get members' new position,
         // check whether all the members have reached the next POI, etc.
-        // (Please, do not implement all these parts in the handleDelivery
-        // method of the anonymous class, but create instance methods!)
         // - set the consumer, etc.
         // Set consumer (does NOT start consuming yet)
         try {
@@ -283,6 +256,8 @@ public class VLibTourVisitTouristApplication {
                             VLibTourVisitTouristApplication.this.handlePOIArrival(routingKey, message); // ✅
                         } else if (routingKey.endsWith(".completed")) {
                             VLibTourVisitTouristApplication.this.handleCompletion(routingKey, message); // ✅
+                        } else if (routingKey.endsWith(".poi-ready")) { // <<< NEW: Handle ready message
+                            VLibTourVisitTouristApplication.this.handlePoiReady(routingKey, message);
                         }
                     } catch (Exception e) {
                         System.err.println("[✗] Error handling message: " + e.getMessage());
@@ -301,6 +276,24 @@ public class VLibTourVisitTouristApplication {
             System.err.println("[✗] Failed to set up consumer: " + e.getMessage());
             throw new IOException("Failed to set up message consumer: " + e.getMessage(), e);
         }
+    }
+
+    /**
+     * Sets the members of the group and initializes their ready status for
+     * synchronization.
+     * This must be called after the constructor and before the visit loop begins.
+     *
+     * @param group The set of all user IDs expected in this group.
+     */
+    public void setGroupMembers(final Set<String> group) {
+        if (group == null || group.isEmpty()) {
+            throw new IllegalArgumentException("Group cannot be null or empty");
+        }
+        // Initialize synchronization state
+        for (String member : group) {
+            this.memberReadyStatus.put(member, false);
+        }
+        VLIBTOUR.info("{}", () -> "Group members initialized for sync: " + this.memberReadyStatus.keySet());
     }
 
     /**
@@ -338,33 +331,28 @@ public class VLibTourVisitTouristApplication {
         }
         Set<String> group = ExampleOfAVisitWithTwoTourists.DALTON_GROUP;
         VLIBTOUR.info("{}", () -> userId + "'s application is starting");
+
         // instantiate the tour management proxy in order to get the list of POIs of the
         // tour
-        // TODO TOUR
-
-        // instantiate the tourManagement proxy
-        // tourManagementProxy = new VLibTourTourManagementProxy();
-        // // TODO TOUR (necessary for the VISITEMULATION)
-        // // populate the tour information
-        // Tour tour = tourManagementProxy.findTour(tourId);
-
         tourManagementProxy = new VLibTourTourManagementProxy();
         Tour tour = tourManagementProxy.findTour(tourId);
 
         VLIBTOUR.info("{}", () -> "Tour '" + tourId + "' successfully retrieved. POIs: " + tour.getPOIs().size());
 
-        // TODO GROUPCOMM
+        SYNC_POI_NAMES = new java.util.HashSet<>();
+        for (vlibtour.vlibtour_common.Position pos : vlibtour.vlibtour_common.ExampleOfAVisitWithTwoTourists.POI_POSITIONS_OF_DALTON_VISIT) {
+            SYNC_POI_NAMES.add(pos.getName());
+        }
+        VLIBTOUR.info("{}", () -> "Synchronization POIs set to: " + SYNC_POI_NAMES);
         // the identifier of the group communication system is the string concatenation
-        // of the identifier of the tour,
-        // VLibTourLobbyService.GROUP_TOUR_USER_DELIMITER, and the identifier of the
-        // group
-        // AMQP speaking, this string is used to name the virtual host—i.e. by a slight
-        // abuse of language, the group communication system
+        // of the identifier of the tour
         String gcsId = tourId + VLibTourLobbyService.GROUP_TOUR_USER_DELIMITER + groupId;
+
         // instantiate the VLibTourVisitTouristApplication
-        @SuppressWarnings("unused")
         final VLibTourVisitTouristApplication client = new VLibTourVisitTouristApplication(tourId, gcsId, userId,
                 isInitiator);
+        client.setGroupMembers(group);
+
         // Broadcast that we joined
         try {
             if (client.groupCommProxy != null) {
@@ -378,11 +366,10 @@ public class VLibTourVisitTouristApplication {
         final long shortDuration = 1000;
         mapDots = new java.util.HashMap<>();
 
-        // TODO VISITEMULATION instantiate the visit emulation proxy
+        // instantiate the visit emulation proxy
         visitEmulationProxy = new VisitEmulationProxy();
-        // visitEmulationProxy = xxx
-        // TODO VISITEMULATION through the emulation proxy, get the first position of
-        Position userPosition = visitEmulationProxy.getNextPOIPosition(userId); // the tourist
+        // through the emulation proxy, get the first position of the tourist
+        Position userPosition = visitEmulationProxy.getNextPOIPosition(userId);
         VLIBTOUR.info("{}", () -> userId + "'s starting position: " + userPosition.getName());
         // who launched the application (whose name is in userId)
 
@@ -408,28 +395,24 @@ public class VLibTourVisitTouristApplication {
             }
 
             Thread.sleep(shortDuration);
-            // TODO VISITEMULATION
             // Show userId first position on the map
             MapMarkerDot userDot = MapHelper.addTouristOnMap(map, ExampleOfAVisitWithTwoTourists.COLOR_TOURIST, font,
                     userId, userPosition);
             mapDots.put(userId, userDot);
-            // MapHelper.addTouristOnMap(map, ExampleOfAVisitWithTwoTourists.COLOR_TOURIST,
-            // font,
-            // userId, userPosition);
+            MapHelper.addTouristOnMap(map, ExampleOfAVisitWithTwoTourists.COLOR_TOURIST,
+                    font,
+                    userId, userPosition);
 
-            // TODO show other users first position on the map, they can start at the same
-            // position as the initiator
             // Repaint the modified map
             map.repaint();
             // wait for painting the map
             Thread.sleep(LONG_DURATION);
         }
-        // TODO GROUPCOMM
+
         // start the consumption of messages (e.g. positions of group members)
         // from the group communication system
-
-        // TODO GROUPCOMM and VISITEMULATION
-        Position currentPosition = userPosition;// loop until the end of the visit is detected
+        Position currentPosition = userPosition;
+        // loop until the end of the visit is detected
         for (POI poi : tour.getPOIs()) {
             VLIBTOUR.info("{}", () -> userId + " moving towards " + poi.getName());
             Position nextPOIPosition = visitEmulationProxy.getNextPOIPosition(userId);
@@ -438,7 +421,6 @@ public class VLibTourVisitTouristApplication {
                 final Position positionForLog = currentPosition;
                 VLIBTOUR.info("{}", () -> userId + " at position: " + positionForLog.getName());
 
-                // Broadcast current position to group
                 // Broadcast current position to group
                 try {
                     if (client.groupCommProxy != null) {
@@ -460,12 +442,51 @@ public class VLibTourVisitTouristApplication {
                 Thread.sleep(LONG_DURATION);
             }
             VLIBTOUR.info("{}", () -> userId + " reached POI: " + poi.getName());
+
+            if (SYNC_POI_NAMES.contains(poi.getName())) {
+                VLIBTOUR.info("{}", () -> userId + " reached sync point " + poi.getName() + ". Waiting for others...");
+
+                // Set own status to ready
+                client.memberReadyStatus.put(userId, true);
+
+                // Broadcast "ready" message
+                try {
+                    if (client.groupCommProxy != null) {
+                        String routingKey = userId + ".all.poi-ready";
+                        String message = poi.getName(); // Send POI name
+                        client.groupCommProxy.publish(routingKey, message);
+                    }
+                } catch (IOException e) {
+                    System.err.println("[✗] Failed to broadcast ready message: " + e.getMessage());
+                }
+
+                // Wait until all members are ready
+                synchronized (client.poiWaitLock) {
+                    while (!client.allMembersAreReady()) {
+                        try {
+                            client.poiWaitLock.wait();
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                            System.err.println("[✗] Interrupted while waiting at sync point");
+                            break;
+                        }
+                    }
+                }
+
+                VLIBTOUR.info("{}", () -> "All members have reached " + poi.getName() + ". Proceeding together.");
+
+                // Reset all statuses to 'false' for the next POI
+                client.resetReadyStatus();
+
+            } else {
+                // Optional: Log if a POI is not a sync point
+                VLIBTOUR.info("{}", () -> poi.getName() + " is not a sync point. Proceeding.");
+            }
             visitEmulationProxy.stepInVisit(userId);
         }
 
-        // TODO GROUPCOMM and LOBBYROOM
         // At the end of the loop
-        // lobby room proxy: nothing to closeS
+        // lobby room proxy: nothing to closes
         // group communication proxy: close the channel and the connection
         if (client.groupCommProxy != null) {
             try {
@@ -474,7 +495,7 @@ public class VLibTourVisitTouristApplication {
                 System.err.println("[✗] Error closing group comm: " + e.getMessage());
             }
         }
-        // TODO VISITEMULATION close the visit emulation proxy
+        // close the visit emulation proxy
         if (visitEmulationProxy != null) {
             visitEmulationProxy.close();
         }
@@ -484,6 +505,67 @@ public class VLibTourVisitTouristApplication {
         }
         Thread.sleep(2 * LONG_DURATION);
         VLIBTOUR.info("{}", () -> "\n\nThe demonstration has finished. Hit return to end the services.\n\n");
+    }
+
+    /**
+     * Checks if all members in the {@link #memberReadyStatus} map are set to true.
+     * This method is NOT synchronized; it should be called from within a
+     * synchronized block.
+     *
+     * @return true if all members are ready, false otherwise.
+     */
+    private boolean allMembersAreReady() {
+        if (memberReadyStatus.isEmpty()) {
+            return false; // Not initialized
+        }
+        // Check if any value is 'false'. If none are 'false', all are 'true'.
+        return !memberReadyStatus.values().contains(false);
+    }
+
+    /**
+     * Handles the POI readiness message from a group member.
+     *
+     * @param routingKey The message routing key (e.g., "Joe.all.poi-ready").
+     * @param message    The message payload (the name of the POI).
+     */
+    private void handlePoiReady(String routingKey, String message) {
+        try {
+            String sender = routingKey.split("\\.")[0];
+            String poiName = message;
+
+            // Check if the POI name is in the set of sync points
+            if (SYNC_POI_NAMES.contains(poiName)) {
+                VLIBTOUR.info("{}", () -> "[ℹ] " + sender + " has reached the sync point " + poiName);
+
+                // Update the shared state
+                memberReadyStatus.put(sender, true);
+
+                // Check if everyone is ready and notify
+                synchronized (poiWaitLock) {
+                    if (allMembersAreReady()) {
+                        VLIBTOUR.info("{}", () -> "[ℹ] All members are now ready. Notifying waiting thread(s).");
+                        poiWaitLock.notifyAll(); // Wake up the main thread
+                    }
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("[✗] Error handling POI ready: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Resets all member ready statuses to 'false'.
+     * This should be called after a synchronization is complete,
+     * to prepare for the next synchronization point.
+     * It locks the 'poiWaitLock' to ensure thread safety.
+     */
+    public void resetReadyStatus() {
+        synchronized (poiWaitLock) {
+            for (String member : memberReadyStatus.keySet()) {
+                memberReadyStatus.put(member, false);
+            }
+            VLIBTOUR.info("{}", () -> "[✓] Synchronization state reset for next POI.");
+        }
     }
 
     /**
@@ -544,7 +626,7 @@ public class VLibTourVisitTouristApplication {
                         Position startPos = visitEmulationProxy.getNextPOIPosition(sender);
 
                         // Create a different color dot for each user
-                        java.awt.Color userColor = sender.equals("Joe") ? java.awt.Color.BLUE : java.awt.Color.RED;
+                        java.awt.Color userColor = sender.equals("Joe") ? java.awt.Color.GREEN : java.awt.Color.PINK;
 
                         Font font = new Font("bold20", Font.BOLD, 20);
                         MapMarkerDot dot = MapHelper.addTouristOnMap(
