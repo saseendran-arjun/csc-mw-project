@@ -100,10 +100,10 @@ echo -e "\e[1;44m  \e[1;33m =            Start the tourist applications         
 echo -e "\e[1;44m  \e[1;33m ========================================================== \e[0m "
 # start the tourist applications
 # USAGE: userId (either Joe or Avrel) mode (initiate or join) tourId visitAlias (for the group)
-(cd vlibtour-applications/vlibtour-tourist-application; ./start_tourist_application_w_emulated_location.sh Avrel initiate ParisBigTour Dalton)
+(cd vlibtour-applications/vlibtour-tourist-application; ./start_tourist_application_w_emulated_location.sh Joe initiate ParisBigTour Dalton)
 # pid to kill at the end in ~/.vlibtour/tourist_applications
 sleep 1
-(cd vlibtour-applications/vlibtour-tourist-application; ./start_tourist_application_w_emulated_location.sh Joe join ParisBigTour Dalton)
+(cd vlibtour-applications/vlibtour-tourist-application; ./start_tourist_application_w_emulated_location.sh Avrel join ParisBigTour Dalton)
 # pid to kill at the end in ~/.vlibtour/tourist_applications
 sleep 1
 

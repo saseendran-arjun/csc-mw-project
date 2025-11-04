@@ -39,9 +39,7 @@ class ScenarioParisStationsIT {
 
 	@SuppressWarnings("unused")
 	private static String fileName = "src/main/resources/paris.json";
-	@SuppressWarnings("unused")
 	private static Stations stations;
-	@SuppressWarnings("unused")
 	private static List<Station> stationList;
 
 	@BeforeAll
