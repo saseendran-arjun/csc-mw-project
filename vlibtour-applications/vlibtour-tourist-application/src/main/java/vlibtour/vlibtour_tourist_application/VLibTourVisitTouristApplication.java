@@ -249,14 +249,14 @@ public class VLibTourVisitTouristApplication {
 
                         // Route messages - use outer class reference
                         if (routingKey.endsWith(".location")) {
-                            VLibTourVisitTouristApplication.this.handleLocationUpdate(routingKey, message); // ✅
+                            VLibTourVisitTouristApplication.this.handleLocationUpdate(routingKey, message);
                         } else if (routingKey.endsWith(".identity")) {
-                            VLibTourVisitTouristApplication.this.handleIdentityUpdate(routingKey, message); // ✅
+                            VLibTourVisitTouristApplication.this.handleIdentityUpdate(routingKey, message);
                         } else if (routingKey.endsWith(".poi")) {
-                            VLibTourVisitTouristApplication.this.handlePOIArrival(routingKey, message); // ✅
+                            VLibTourVisitTouristApplication.this.handlePOIArrival(routingKey, message);
                         } else if (routingKey.endsWith(".completed")) {
-                            VLibTourVisitTouristApplication.this.handleCompletion(routingKey, message); // ✅
-                        } else if (routingKey.endsWith(".poi-ready")) { // <<< NEW: Handle ready message
+                            VLibTourVisitTouristApplication.this.handleCompletion(routingKey, message);
+                        } else if (routingKey.endsWith(".poi-ready")) {
                             VLibTourVisitTouristApplication.this.handlePoiReady(routingKey, message);
                         }
                     } catch (Exception e) {
@@ -340,7 +340,7 @@ public class VLibTourVisitTouristApplication {
         VLIBTOUR.info("{}", () -> "Tour '" + tourId + "' successfully retrieved. POIs: " + tour.getPOIs().size());
 
         SYNC_POI_NAMES = new java.util.HashSet<>();
-        for (vlibtour.vlibtour_common.Position pos : vlibtour.vlibtour_common.ExampleOfAVisitWithTwoTourists.POI_POSITIONS_OF_DALTON_VISIT) {
+        for (Position pos : ExampleOfAVisitWithTwoTourists.POI_POSITIONS_OF_DALTON_VISIT) {
             SYNC_POI_NAMES.add(pos.getName());
         }
         VLIBTOUR.info("{}", () -> "Synchronization POIs set to: " + SYNC_POI_NAMES);
