@@ -626,7 +626,8 @@ public class VLibTourVisitTouristApplication {
                         Position startPos = visitEmulationProxy.getNextPOIPosition(sender);
 
                         // Create a different color dot for each user
-                        java.awt.Color userColor = sender.equals("Joe") ? java.awt.Color.GREEN : java.awt.Color.PINK;
+                        java.awt.Color userColor = sender.equals("Joe") ? java.awt.Color.RED
+                                : java.awt.Color.MAGENTA;
 
                         Font font = new Font("bold20", Font.BOLD, 20);
                         MapMarkerDot dot = MapHelper.addTouristOnMap(

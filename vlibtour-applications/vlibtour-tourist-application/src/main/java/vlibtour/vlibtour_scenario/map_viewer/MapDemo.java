@@ -75,9 +75,9 @@ public final class MapDemo {
 		List<Position> visit = new ArrayList<>();
 		visit.add(ExampleOfAVisitWithTwoTourists.POSITION47);
 		// First paint with the initial position of the users
-		MapMarkerDot joeDot = MapHelper.addTouristOnMap(map, Color.PINK, font, "Joe",
+		MapMarkerDot joeDot = MapHelper.addTouristOnMap(map, Color.MAGENTA, font, "Joe",
 				new Position(String.valueOf(2), new GPSPosition(48.869301, 2.3450524)));
-		MapMarkerDot avrelDot = MapHelper.addTouristOnMap(map, Color.GREEN, font, "Avrel",
+		MapMarkerDot avrelDot = MapHelper.addTouristOnMap(map, Color.RED, font, "Avrel",
 				new Position(String.valueOf(2), new GPSPosition(48.869301, 2.3450524)));
 		MapMarkerDot williamDot = MapHelper.addTouristOnMap(map, Color.YELLOW, font, "William",
 				new Position(String.valueOf(2), new GPSPosition(48.869301, 2.3450524)));

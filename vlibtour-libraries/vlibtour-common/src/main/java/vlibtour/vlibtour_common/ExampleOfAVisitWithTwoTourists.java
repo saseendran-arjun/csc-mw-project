@@ -75,7 +75,7 @@ public final class ExampleOfAVisitWithTwoTourists {
 	/**
 	 * the colour onto the map of the user identifier of the first tourist.
 	 */
-	public static final Color COLOR_TOURIST = Color.YELLOW;
+	public static final Color COLOR_TOURIST = Color.MAGENTA;
 	/**
 	 * departure position of all the users.
 	 */
